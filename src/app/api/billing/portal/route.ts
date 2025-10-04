@@ -4,36 +4,28 @@ import { stripe } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 
+function baseUrl() {
+  return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+}
+
 export async function POST(req: NextRequest) {
-  try {
-    const user = await requireUser(req);
-    if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await requireUser(req);
+  if (!user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const [{ adminDb }] = await Promise.all([import("@/lib/firebase/admin")]);
-    const userRef = adminDb.collection("users").doc(user.uid);
-    const snap = await userRef.get();
-    const stripeCustomerId = snap.get("stripeCustomerId") as string | undefined;
+  const [{ adminDb }] = await Promise.all([import("@/lib/firebase/admin")]);
+  const doc = await adminDb.collection("users").doc(user.uid).get();
+  const stripeCustomerId = doc.get("stripeCustomerId");
 
-    if (!stripeCustomerId) {
-      return NextResponse.json(
-        { error: "No billing profile yet" },
-        { status: 400 }
-      );
-    }
-
-    const origin = req.headers.get("origin") ?? new URL(req.url).origin;
-    const portal = await stripe.billingPortal.sessions.create({
-      customer: stripeCustomerId,
-      return_url: origin,
-    });
-
-    return NextResponse.json({ url: portal.url }, { status: 200 });
-  } catch (err) {
-    console.error("/api/billing/portal error", err);
-    return NextResponse.json(
-      { error: "Failed to create portal session" },
-      { status: 500 }
-    );
+  if (!stripeCustomerId || typeof stripeCustomerId !== "string") {
+    // No Stripe customer → nothing to manage
+    return NextResponse.json({ error: "NO_CUSTOMER" }, { status: 400 });
   }
+
+  const session = await stripe.billingPortal.sessions.create({
+    customer: stripeCustomerId,
+    return_url: `${baseUrl()}/pricing`,
+  });
+
+  return NextResponse.json({ url: session.url });
 }

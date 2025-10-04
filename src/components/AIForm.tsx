@@ -116,7 +116,9 @@ export default function AIForm() {
         if (!ok) {
           const p = (payload ?? {}) as Record<string, unknown>;
           if (res.status === 401)
-            throw new Error("Please sign in to use the tailor feature.");
+            throw new Error(
+              typeof p?.error === "string" ? p.error : "Please sign in."
+            );
           if (res.status === 402)
             throw new Error(
               typeof p.error === "string"

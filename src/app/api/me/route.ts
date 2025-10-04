@@ -12,8 +12,9 @@ export async function GET(req: NextRequest) {
   const snap = await adminDb.collection("users").doc(user.uid).get();
 
   const isPro = !!snap.get("isPro");
-  const stripeCustomerId =
-    (snap.get("stripeCustomerId") as string | undefined) ?? null;
+  const stripeCustomerIdRaw = snap.get("stripeCustomerId");
+  const hasCustomer =
+    typeof stripeCustomerIdRaw === "string" && stripeCustomerIdRaw.length > 0;
 
-  return NextResponse.json({ isPro, stripeCustomerId });
+  return NextResponse.json({ isPro, hasCustomer });
 }

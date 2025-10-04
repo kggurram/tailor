@@ -1,7 +1,6 @@
-// "use client" NOT needed here; this module is imported from client components only.
-import { initializeApp, getApps } from "firebase/app";
+// src/lib/firebase/client.ts (excerpt)
+import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY!,
@@ -10,6 +9,18 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID!,
 };
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+
+// ❗ Only enable the emulator if you *really* want it in local dev
+// and only when NEXT_PUBLIC_USE_AUTH_EMULATOR=1
+if (
+  typeof window !== "undefined" &&
+  (location.hostname === "localhost" || location.hostname === "127.0.0.1") &&
+  process.env.NEXT_PUBLIC_USE_AUTH_EMULATOR === "1"
+) {
+  // Lazy import to avoid bundling if not needed
+  import("firebase/auth").then(({ connectAuthEmulator }) => {
+    connectAuthEmulator(auth, "http://127.0.0.1:9099");
+  });
+}

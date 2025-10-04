@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     const user = await requireUser(req);
     if (!user)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // no email verification check
 
     const [{ adminDb }] = await Promise.all([import("@/lib/firebase/admin")]);
 

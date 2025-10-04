@@ -1,27 +1,43 @@
+// src/app/api/tailor/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { openai } from "@/lib/openai";
-import { tailorRequestSchema, tailorResponseSchema } from "@/lib/validators";
+import { z } from "zod";
+import OpenAI from "openai";
 import { requireUser } from "@/lib/auth";
+import { computeATSReport, type ATSReport } from "@/lib/ats";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const dynamic = "force-dynamic";
 
-const FREE_DAILY_LIMIT = 3; // free tier cap
+// ----- Config -----
+const FREE_DAILY_LIMIT = 3;
+const FREE_MODEL = process.env.OPENAI_FREE_MODEL ?? "gpt-4o-mini";
+const PRO_MODEL = process.env.OPENAI_PRO_MODEL ?? "gpt-4o";
+const FREE_SLOWDOWN_MS = Number(process.env.FREE_SLOWDOWN_MS ?? "0");
 
+// ----- Helpers -----
 function utcDateKey(d = new Date()) {
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return `${y}-${m}-${day}`; // YYYY-MM-DD
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null;
+function msg(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return "Unexpected error";
 }
 
+// Body validation
+const BodySchema = z.object({
+  resumeText: z.string().min(50, "Resume text is too short"),
+  jobDescription: z.string().min(50, "Job description is too short"),
+});
+
+// ----- Route -----
 export async function POST(req: NextRequest) {
   try {
-    // 1) Auth
+    // Auth (no email verification gate)
     const user = await requireUser(req);
     if (!user) {
       return NextResponse.json(
@@ -30,140 +46,187 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2) Validate input
-    const json = await req.json().catch(() => null);
-    const parsed = tailorRequestSchema.safeParse(json);
+    // Parse body
+    const raw = await req.json().catch(() => ({}));
+    const parsed = BodySchema.safeParse(raw);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.flatten() },
-        { status: 400 }
-      );
+      const first = parsed.error.issues[0]?.message ?? "Invalid input";
+      return NextResponse.json({ error: first }, { status: 400 });
     }
     const { resumeText, jobDescription } = parsed.data;
 
-    // 3) Lazy-load Admin
+    // DB + plan lookup
     const [{ adminDb }, { FieldValue }] = await Promise.all([
       import("@/lib/firebase/admin"),
       import("firebase-admin/firestore"),
     ]);
 
-    // 4) Pro flag
-    const userRef = adminDb.collection("users").doc(user.uid);
-    const userSnap = await userRef.get();
-    let isPro = false;
-    if (!userSnap.exists) {
-      await userRef.set({
-        isPro: false,
-        createdAt: FieldValue.serverTimestamp(),
-      });
-    } else {
-      isPro = !!userSnap.get("isPro");
+    const userDoc = await adminDb.collection("users").doc(user.uid).get();
+    const isPro = !!userDoc.get("isPro");
+
+    // FREE cap check (Pro = unlimited)
+    const dateKey = utcDateKey();
+    const usageId = `${user.uid}_${dateKey}`;
+    const usageRef = adminDb.collection("usage_daily").doc(usageId);
+
+    if (!isPro) {
+      const usageSnap = await usageRef.get();
+      const used = usageSnap.exists ? Number(usageSnap.get("count") || 0) : 0;
+      if (used >= FREE_DAILY_LIMIT) {
+        return NextResponse.json(
+          {
+            error:
+              "Daily free limit reached. Upgrade to Pro for unlimited runs.",
+          },
+          { status: 402 }
+        );
+      }
     }
 
-    // 5) Daily usage counter (no composite index)
-    const dateKey = utcDateKey(); // UTC day
-    const usageRef = adminDb
-      .collection("usage_daily")
-      .doc(`${user.uid}_${dateKey}`);
-    const usageSnap = await usageRef.get();
-    const used = usageSnap.exists ? Number(usageSnap.get("count") || 0) : 0;
+    // Optional queue delay for Free
+    if (!isPro && FREE_SLOWDOWN_MS > 0) {
+      await new Promise((r) => setTimeout(r, FREE_SLOWDOWN_MS));
+    }
 
-    if (!isPro && used >= FREE_DAILY_LIMIT) {
+    // Compute ATS report (local, no cost)
+    const atsReport: ATSReport = computeATSReport(resumeText, jobDescription);
+
+    // Choose model based on plan
+    const modelToUse = isPro ? PRO_MODEL : FREE_MODEL;
+
+    // OpenAI
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    if (!apiKey) {
       return NextResponse.json(
-        { error: `Daily free limit reached (${FREE_DAILY_LIMIT}/day).` },
-        { status: 402 }
+        { error: "Server is missing OPENAI_API_KEY. Contact support." },
+        { status: 500 }
       );
     }
+    const openai = new OpenAI({ apiKey });
 
-    // 6) Call OpenAI
-    const system =
-      'You are an expert technical recruiter and resume coach. Return JSON matching schema {"atsScore":number,"missingKeywords":string[],"improvedBullets":string[],"coverLetterDraft":string}. Keep bullets concise (max 8).';
-    const userMsg = `RESUME:\n${resumeText}\n\nJOB DESCRIPTION:\n${jobDescription}`;
+    // Prompt → structured JSON
+    const system = [
+      "You are an expert software hiring assistant.",
+      "Given a candidate resume and a specific job description, tailor the resume bullets and write a concise cover letter.",
+      "Return strict JSON with keys: tailoredResume (string), coverLetter (string), bullets (array of strings).",
+      "Do not include markdown or extra keys.",
+    ].join(" ");
 
-    let result: {
-      atsScore: number;
-      missingKeywords: string[];
-      improvedBullets: string[];
-      coverLetterDraft: string;
+    const userContent = [
+      "RESUME:",
+      resumeText,
+      "",
+      "JOB DESCRIPTION:",
+      jobDescription,
+    ].join("\n");
+
+    const completion = await openai.chat.completions.create({
+      model: modelToUse,
+      response_format: { type: "json_object" }, // JSON Mode
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: userContent },
+      ],
+      // Keep temperature moderate; Pro model will usually produce better structure
+      temperature: isPro ? 0.5 : 0.7,
+    });
+
+    const rawJson = completion.choices[0]?.message?.content ?? "{}";
+
+    // Parse model JSON robustly
+    type Gen = {
+      tailoredResume?: string;
+      coverLetter?: string;
+      bullets?: unknown;
     };
-
+    let gen: Gen = {};
     try {
-      const completion = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
-        temperature: 0.3,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: userMsg },
-        ],
-      });
-
-      const content = completion.choices[0]?.message?.content ?? "{}";
-      let data: unknown;
-      try {
-        data = JSON.parse(content);
-      } catch {
-        return NextResponse.json(
-          { error: "Model returned non-JSON output." },
-          { status: 502 }
-        );
-      }
-
-      const validated = tailorResponseSchema.safeParse(data);
-      if (!validated.success) {
-        return NextResponse.json(
-          { error: validated.error.flatten() },
-          { status: 502 }
-        );
-      }
-      result = validated.data;
-    } catch (err: unknown) {
-      // Normalize upstream error
-      let status = 502;
-      let msg = "Upstream model error.";
-      if (isRecord(err)) {
-        if (typeof err.status === "number") status = err.status;
-        if (isRecord(err.error) && typeof err.error.message === "string") {
-          msg = err.error.message;
-        } else if (typeof err.message === "string") {
-          msg = err.message;
-        }
-      }
+      gen = JSON.parse(rawJson) as Gen;
+    } catch {
+      // If model failed JSON mode, return a friendly error
       return NextResponse.json(
-        { error: msg },
-        { status: status === 429 ? 429 : 502 }
+        { error: "AI response parsing failed. Please try again." },
+        { status: 500 }
       );
     }
 
-    // 7) Store run under /users/{uid}/runs and increment usage counter
-    const runsRef = userRef.collection("runs");
-    await Promise.all([
-      runsRef.add({
-        createdAt: FieldValue.serverTimestamp(),
-        resumeLen: resumeText.length,
-        jdLen: jobDescription.length,
-        atsScore: result.atsScore,
-        missingKeywordsCount: result.missingKeywords.length,
-        improvedBulletsCount: result.improvedBullets.length,
-        coverLetterLen: result.coverLetterDraft.length,
-      }),
-      usageRef.set(
+    const tailoredResume =
+      typeof gen.tailoredResume === "string" ? gen.tailoredResume : "";
+    const coverLetter =
+      typeof gen.coverLetter === "string" ? gen.coverLetter : "";
+    const bullets =
+      Array.isArray(gen.bullets) &&
+      gen.bullets.every((b) => typeof b === "string")
+        ? (gen.bullets as string[])
+        : [];
+
+    if (!tailoredResume && !coverLetter && bullets.length === 0) {
+      return NextResponse.json(
+        { error: "AI returned empty content. Please try again." },
+        { status: 500 }
+      );
+    }
+
+    // Write history doc
+    const runRef = adminDb
+      .collection("users")
+      .doc(user.uid)
+      .collection("runs")
+      .doc();
+    await runRef.set({
+      resumePreview: resumeText.slice(0, 4000),
+      jdPreview: jobDescription.slice(0, 4000),
+      tailoredResume,
+      coverLetter,
+      bullets,
+      atsCoveragePct: atsReport.keywordCoveragePct,
+      atsMissingCount: atsReport.topMissingKeywords.length,
+      createdAt: FieldValue.serverTimestamp(),
+      model: modelToUse,
+      plan: isPro ? "pro" : "free",
+    });
+
+    // Increment usage for Free (after success)
+    if (!isPro) {
+      const snap = await usageRef.get();
+      await usageRef.set(
         {
           userId: user.uid,
           date: dateKey,
           count: FieldValue.increment(1),
           updatedAt: FieldValue.serverTimestamp(),
-          ...(usageSnap.exists
-            ? {}
-            : { createdAt: FieldValue.serverTimestamp() }),
+          ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
         },
         { merge: true }
-      ),
-    ]);
+      );
+    }
 
-    return NextResponse.json(result);
-  } catch (err: unknown) {
-    console.error("/api/tailor error", err);
+    // Success response (what your UI consumes)
+    return NextResponse.json({
+      tailoredResume,
+      coverLetter,
+      bullets,
+      isPro,
+      atsReport,
+    });
+  } catch (e) {
+    const m = msg(e);
+
+    // Handle OpenAI quota explicitly
+    if (
+      m.toLowerCase().includes("insufficient_quota") ||
+      m.toLowerCase().includes("quota")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "OpenAI quota exceeded on the server. Add credits or try later.",
+        },
+        { status: 429 }
+      );
+    }
+
+    console.error("/api/tailor error", e);
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

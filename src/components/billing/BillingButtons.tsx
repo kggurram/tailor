@@ -5,7 +5,12 @@ import Link from "next/link";
 import { auth } from "@/lib/firebase/client";
 import { onAuthStateChanged } from "firebase/auth";
 
-type PlanStatus = "loading" | "signedOut" | "free" | "pro";
+type PlanState =
+  | { status: "loading" }
+  | { status: "signedOut" }
+  | { status: "free" }
+  | { status: "proNoCustomer" }
+  | { status: "proWithCustomer" };
 
 function getMsg(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -14,14 +19,13 @@ function getMsg(err: unknown): string {
 }
 
 export default function BillingButtons() {
-  const [plan, setPlan] = useState<PlanStatus>("loading");
+  const [plan, setPlan] = useState<PlanState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    // Keep the UI in sync with Firebase auth state
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
-        setPlan("signedOut");
+        setPlan({ status: "signedOut" });
         return;
       }
       try {
@@ -29,18 +33,23 @@ export default function BillingButtons() {
         const res = await fetch("/api/me", {
           headers: { Authorization: `Bearer ${idToken}` },
         });
-        const data: unknown = await res.json().catch(() => ({}));
-        const isPro =
-          typeof (data as { isPro?: unknown })?.isPro === "boolean"
-            ? Boolean((data as { isPro?: unknown }).isPro)
-            : false;
-        setPlan(isPro ? "pro" : "free");
+        const data = (await res.json()) as {
+          isPro?: unknown;
+          hasCustomer?: unknown;
+          error?: string;
+        };
+        if (!res.ok) throw new Error(data?.error || "Failed to load plan");
+        const isPro = Boolean(data.isPro === true);
+        const hasCustomer = Boolean(data.hasCustomer === true);
+        if (!isPro) setPlan({ status: "free" });
+        else
+          setPlan({
+            status: hasCustomer ? "proWithCustomer" : "proNoCustomer",
+          });
       } catch {
-        // If /api/me fails, default to free (UI will still work; tailor route enforces truth)
-        setPlan("free");
+        setPlan({ status: "free" }); // safe default
       }
     });
-
     return () => unsub();
   }, []);
 
@@ -75,6 +84,17 @@ export default function BillingButtons() {
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}` },
       });
+
+      // If user has no Stripe customer (Pro was toggled manually), fall back to checkout
+      if (res.status === 400) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (data?.error === "NO_CUSTOMER") {
+          // Send them through Checkout to create a real customer
+          await upgrade();
+          return;
+        }
+      }
+
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data.url) throw new Error(data.error || "Portal failed");
       window.location.assign(data.url);
@@ -85,8 +105,8 @@ export default function BillingButtons() {
     }
   }
 
-  // Minimal skeleton while Firebase initializes
-  if (plan === "loading") {
+  // Skeleton during auth hydration
+  if (plan.status === "loading") {
     return (
       <div
         className="h-7 w-28 animate-pulse rounded bg-gray-700/50"
@@ -95,8 +115,7 @@ export default function BillingButtons() {
     );
   }
 
-  // Signed out: show a visible path to upgrade (via sign-in)
-  if (plan === "signedOut") {
+  if (plan.status === "signedOut") {
     return (
       <Link
         href="/signin"
@@ -107,22 +126,27 @@ export default function BillingButtons() {
     );
   }
 
-  // Signed in: show Upgrade or Manage based on plan
-  return plan === "pro" ? (
+  if (plan.status === "free" || plan.status === "proNoCustomer") {
+    // Show the same CTA: "Upgrade to Pro" (will create Stripe customer through Checkout)
+    return (
+      <button
+        onClick={upgrade}
+        disabled={busy}
+        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs text-white hover:bg-emerald-500 disabled:opacity-60"
+      >
+        Upgrade to Pro
+      </button>
+    );
+  }
+
+  // proWithCustomer
+  return (
     <button
       onClick={manage}
       disabled={busy}
       className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
     >
       Manage Billing
-    </button>
-  ) : (
-    <button
-      onClick={upgrade}
-      disabled={busy}
-      className="rounded-lg bg-emerald-600 px-3 py-1 text-xs text-white hover:bg-emerald-500 disabled:opacity-60"
-    >
-      Upgrade to Pro
     </button>
   );
 }

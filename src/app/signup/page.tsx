@@ -4,10 +4,8 @@ import { createUserWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { useRouter } from "next/navigation";
 
-function getErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "object" && err && "toString" in err) return String(err);
-  return "Sign up failed";
+function msg(err: unknown) {
+  return err instanceof Error ? err.message : "Sign up failed";
 }
 
 export default function SignUpPage() {
@@ -23,9 +21,9 @@ export default function SignUpPage() {
     setLoading(true);
     try {
       await createUserWithEmailAndPassword(auth, email, password);
-      router.replace("/");
-    } catch (err: unknown) {
-      setError(getErrorMessage(err));
+      router.replace("/"); // go straight in
+    } catch (e) {
+      setError(msg(e));
     } finally {
       setLoading(false);
     }
@@ -55,12 +53,12 @@ export default function SignUpPage() {
         >
           {loading ? "Creating…" : "Sign up"}
         </button>
-        {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-sm text-red-200">
-            {error}
-          </div>
-        )}
       </form>
+      {error && (
+        <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-sm text-red-200">
+          {error}
+        </div>
+      )}
     </main>
   );
 }

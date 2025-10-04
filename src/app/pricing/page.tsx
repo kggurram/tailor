@@ -89,7 +89,7 @@ export default function PricingPage() {
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-xl font-semibold text-emerald-300">Pro</h2>
             <div className="text-right">
-              <div className="text-3xl font-bold">$9</div>
+              <div className="text-3xl font-bold">$5</div>
               <div className="text-xs text-gray-400">per month</div>
             </div>
           </div>

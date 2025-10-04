@@ -4,10 +4,8 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { useRouter } from "next/navigation";
 
-function getErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "object" && err && "toString" in err) return String(err);
-  return "Sign in failed";
+function msg(err: unknown) {
+  return err instanceof Error ? err.message : "Sign in failed";
 }
 
 export default function SignInPage() {
@@ -24,8 +22,8 @@ export default function SignInPage() {
     try {
       await signInWithEmailAndPassword(auth, email, password);
       router.replace("/");
-    } catch (err: unknown) {
-      setError(getErrorMessage(err));
+    } catch (e) {
+      setError(msg(e));
     } finally {
       setLoading(false);
     }
@@ -55,12 +53,12 @@ export default function SignInPage() {
         >
           {loading ? "Signing in…" : "Sign in"}
         </button>
-        {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-sm text-red-200">
-            {error}
-          </div>
-        )}
       </form>
+      {error && (
+        <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-sm text-red-200">
+          {error}
+        </div>
+      )}
     </main>
   );
 }

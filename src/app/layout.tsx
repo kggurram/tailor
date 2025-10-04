@@ -4,6 +4,7 @@ import AuthStatus from "@/components/auth/AuthStatus";
 import BillingButtons from "@/components/billing/BillingButtons";
 import Link from "next/link";
 import Footer from "@/components/layout/Footer";
+import Analytics from "@/components/Analytics";
 
 export const metadata: Metadata = {
   title: "Tailor AI",
@@ -41,6 +42,7 @@ export default function RootLayout({
           </header>
           {children}
           <Footer />
+          <Analytics />
         </div>
       </body>
     </html>
