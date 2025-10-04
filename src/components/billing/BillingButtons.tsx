@@ -160,12 +160,13 @@ export default function BillingButtons() {
   // Signed out
   if (state.status === "signedOut") {
     return (
-      <Link
-        href="/signin"
-        className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
-      >
-        Sign in to upgrade
-      </Link>
+      // <Link
+      //   href="/signin"
+      //   className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
+      // >
+      //   Sign in to upgrade
+      // </Link>
+      <></>
     );
   }
 

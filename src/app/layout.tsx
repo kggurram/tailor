@@ -19,8 +19,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">
-        <div className="mx-auto max-w-6xl px-4 py-6">
+      <body className="min-h-screen h-full antialiased">
+        <div className="mx-auto max-w-6xl py-6">
           <header className="mb-6 flex items-center w-full justify-between">
             <div className="flex gap-4">
               <Link href="/">

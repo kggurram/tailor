@@ -30,7 +30,7 @@ export default function SignInPage() {
   }
 
   return (
-    <main className="mx-auto max-w-md">
+    <main className="mx-auto max-w-md my-40 border rounded-2xl border-gray-700 p-10 py-24">
       <h2 className="mb-4 text-xl font-semibold">Sign in</h2>
       <form onSubmit={onSubmit} className="grid gap-3">
         <input

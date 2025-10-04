@@ -102,13 +102,13 @@ export default function UsageMeter() {
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between text-sm text-gray-300">
-        <span>Free usage</span>
+      <div className="flex items-center gap-2 text-sm text-gray-300">
+        <span>Free usage:</span>
         <span>
           {label} • {state.data.dateKey}
         </span>
       </div>
-      <div className="h-2 w-64 rounded-full bg-gray-800">
+      <div className="h-2 mt-1 w-64 rounded-full bg-gray-800">
         <div
           className="h-2 rounded-full bg-blue-600 transition-all"
           style={{ width: `${percentage}%` }}
