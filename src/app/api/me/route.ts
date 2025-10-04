@@ -17,17 +17,15 @@ export async function GET(req: NextRequest) {
   const hasCustomer =
     typeof stripeCustomerIdRaw === "string" && stripeCustomerIdRaw.length > 0;
 
-  const subscriptionStatus =
-    (snap.get("subscriptionStatus") as string | undefined) ?? null;
-  const cancelAtPeriodEnd = Boolean(snap.get("cancelAtPeriodEnd") ?? false);
-  const currentPeriodEnd =
-    (snap.get("currentPeriodEnd") as string | undefined) ?? null;
-
   return NextResponse.json({
     isPro,
     hasCustomer,
-    subscriptionStatus,
-    cancelAtPeriodEnd,
-    currentPeriodEnd, // ISO string or null
+    subscriptionStatus:
+      (snap.get("subscriptionStatus") as string | undefined) ?? null,
+    cancelAtPeriodEnd: Boolean(snap.get("cancelAtPeriodEnd") ?? false),
+    scheduledCancel: Boolean(snap.get("scheduledCancel") ?? false),
+    currentPeriodEnd:
+      (snap.get("currentPeriodEnd") as string | undefined) ?? null,
+    cancelAt: (snap.get("cancelAt") as string | undefined) ?? null,
   });
 }

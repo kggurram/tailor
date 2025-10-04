@@ -10,7 +10,9 @@ type Me = {
   hasCustomer: boolean;
   subscriptionStatus: string | null;
   cancelAtPeriodEnd: boolean;
+  scheduledCancel: boolean; // derived server-side (true if a future cancel is scheduled)
   currentPeriodEnd: string | null; // ISO
+  cancelAt: string | null; // ISO
 };
 
 type State =
@@ -22,18 +24,6 @@ function getMsg(err: unknown) {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
   return "Unexpected error";
-}
-
-function fmtDate(iso: string | null) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  // America/Toronto (your project TZ)
-  return d.toLocaleString("en-CA", {
-    timeZone: "America/Toronto",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 export default function BillingButtons() {
@@ -53,32 +43,50 @@ export default function BillingButtons() {
         });
         const data = (await res.json()) as Partial<Me> & { error?: string };
         if (!res.ok) throw new Error(data?.error || "Failed to load plan");
+
         setState({
           status: "loaded",
           isPro: Boolean(data.isPro),
           hasCustomer: Boolean(data.hasCustomer),
           subscriptionStatus: data.subscriptionStatus ?? null,
           cancelAtPeriodEnd: Boolean(data.cancelAtPeriodEnd),
+          scheduledCancel: Boolean(data.scheduledCancel),
           currentPeriodEnd: data.currentPeriodEnd ?? null,
+          cancelAt: data.cancelAt ?? null,
         });
       } catch {
+        // Safe default if API fails
         setState({
           status: "loaded",
           isPro: false,
           hasCustomer: false,
           subscriptionStatus: null,
           cancelAtPeriodEnd: false,
+          scheduledCancel: false,
           currentPeriodEnd: null,
+          cancelAt: null,
         });
       }
     });
     return () => unsub();
   }, []);
 
-  const accessUntil = useMemo(
-    () => fmtDate(state.status === "loaded" ? state.currentPeriodEnd : null),
-    [state]
-  );
+  const accessUntilIso = useMemo(() => {
+    if (state.status !== "loaded") return null;
+    // Use currentPeriodEnd if present, else cancelAt (covers flexible billing)
+    return state.currentPeriodEnd || state.cancelAt || null;
+  }, [state]);
+
+  const accessUntil = useMemo(() => {
+    if (!accessUntilIso) return null;
+    const d = new Date(accessUntilIso);
+    return d.toLocaleString("en-CA", {
+      timeZone: "America/Toronto",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  }, [accessUntilIso]);
 
   async function upgrade() {
     setBusy(true);
@@ -90,7 +98,7 @@ export default function BillingButtons() {
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}` },
       });
-      const data = await res.json();
+      const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data?.url)
         throw new Error(data?.error || "Checkout failed");
       window.location.assign(data.url);
@@ -111,6 +119,7 @@ export default function BillingButtons() {
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}` },
       });
+      // Parse robustly (some errors may not be JSON)
       let json: { url?: string; error?: string } | null = null;
       let text = "";
       try {
@@ -118,8 +127,18 @@ export default function BillingButtons() {
       } catch {
         text = await res.text().catch(() => "");
       }
-      if (!res.ok || !json?.url)
-        throw new Error(json?.error || text || `Portal failed (${res.status})`);
+
+      if (res.status === 400 && json?.error === "NO_CUSTOMER") {
+        // No Stripe customer yet (e.g., Pro manually toggled). Create one via Checkout.
+        await upgrade();
+        return;
+      }
+
+      if (!res.ok || !json?.url) {
+        const msg = json?.error || text || `Portal failed (${res.status})`;
+        throw new Error(msg);
+      }
+
       window.location.assign(json.url);
     } catch (e) {
       alert(getMsg(e));
@@ -150,9 +169,18 @@ export default function BillingButtons() {
     );
   }
 
-  const { isPro, hasCustomer, cancelAtPeriodEnd } = state;
+  // Loaded
+  const { isPro, hasCustomer, scheduledCancel, cancelAtPeriodEnd } =
+    state.status === "loaded"
+      ? state
+      : {
+          isPro: false,
+          hasCustomer: false,
+          scheduledCancel: false,
+          cancelAtPeriodEnd: false,
+        };
 
-  // Free or Pro without a known customer → funnel to Checkout
+  // Free (or Pro without a real Stripe customer) → take to Checkout
   if (!isPro || !hasCustomer) {
     return (
       <button
@@ -166,9 +194,11 @@ export default function BillingButtons() {
   }
 
   // Pro with customer
+  const showResume = scheduledCancel || cancelAtPeriodEnd;
+
   return (
     <div className="flex items-center gap-2">
-      {cancelAtPeriodEnd ? (
+      {showResume ? (
         <>
           <button
             onClick={openPortal}
@@ -192,13 +222,20 @@ export default function BillingButtons() {
           )}
         </>
       ) : (
-        <button
-          onClick={openPortal}
-          disabled={busy}
-          className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
-        >
-          Manage Billing
-        </button>
+        <>
+          <button
+            onClick={openPortal}
+            disabled={busy}
+            className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
+          >
+            Manage Billing
+          </button>
+          {accessUntil && (
+            <span className="text-xs text-gray-400">
+              Access until {accessUntil}
+            </span>
+          )}
+        </>
       )}
     </div>
   );

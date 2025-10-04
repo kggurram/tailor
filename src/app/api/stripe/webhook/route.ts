@@ -1,8 +1,9 @@
+// src/app/api/stripe/webhook/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import Stripe from "stripe";
 
-export const runtime = "nodejs"; // ❗ must be nodejs (not edge)
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Read a field tolerating both snake_case and camelCase on Stripe types */
@@ -17,7 +18,6 @@ function readField<T = unknown>(
 }
 
 function toIsoFromSeconds(val: unknown): string | null {
-  // Accept seconds (Stripe), milliseconds, or ISO
   if (typeof val === "number") {
     const ms = val > 10_000_000_000 ? val : val * 1000;
     return new Date(ms).toISOString();
@@ -33,29 +33,33 @@ function toIsoFromSeconds(val: unknown): string | null {
 async function ensureSubscription(obj: unknown): Promise<Stripe.Subscription> {
   const maybeId = readField<string>(obj, "id", "id");
   const maybeObject = readField<string>(obj, "object", "object");
-  const hasCurrentPeriodEnd = readField<number | string>(
+  const hasPeriodEnd = readField<number | string>(
     obj,
     "current_period_end",
     "currentPeriodEnd"
   );
-
-  if (maybeObject === "subscription" && hasCurrentPeriodEnd !== undefined) {
-    return obj as Stripe.Subscription; // already full enough
+  if (maybeObject === "subscription" && hasPeriodEnd !== undefined) {
+    return obj as Stripe.Subscription;
   }
   if (!maybeId) throw new Error("Missing subscription id in webhook payload");
   return await stripe.subscriptions.retrieve(maybeId);
 }
 
+/** Compute access flags and dates; handle flexible billing fields */
 function computeAccess(sub: Stripe.Subscription) {
-  const status = sub.status; // 'active' | 'trialing' | 'past_due' | 'canceled' | ...
+  const status = sub.status; // 'active' | 'trialing' | ...
   const cancelAtPeriodEnd = Boolean(
     readField<boolean>(sub, "cancel_at_period_end", "cancelAtPeriodEnd")
   );
-  const currentPeriodEndRaw = readField<number | string>(
-    sub,
-    "current_period_end",
-    "currentPeriodEnd"
-  );
+
+  // Preferred: subscription.current_period_end. Fallbacks: first item period end, then cancel_at.
+  const currentPeriodEndRaw =
+    readField<number | string>(sub, "current_period_end", "currentPeriodEnd") ??
+    (Array.isArray((sub as any).items?.data)
+      ? (sub as any).items.data[0]?.current_period_end ??
+        (sub as any).items.data[0]?.currentPeriodEnd
+      : undefined);
+
   const cancelAtRaw = readField<number | string>(sub, "cancel_at", "cancelAt");
   const canceledAtRaw = readField<number | string>(
     sub,
@@ -67,16 +71,25 @@ function computeAccess(sub: Stripe.Subscription) {
   const cancelAtIso = toIsoFromSeconds(cancelAtRaw ?? null);
   const canceledAtIso = toIsoFromSeconds(canceledAtRaw ?? null);
 
-  // Access while active/trialing OR if cancel_at_period_end and the end date is in the future
-  let hasAccess = status === "active" || status === "trialing";
-  if (!hasAccess && cancelAtPeriodEnd && currentPeriodEndIso) {
-    hasAccess = Date.now() < Date.parse(currentPeriodEndIso);
-  }
+  // Access while active/trialing, or until the later of period end / cancel_at (if present)
+  const nowMs = Date.now();
+  const accessUntilMs = Math.max(
+    currentPeriodEndIso ? Date.parse(currentPeriodEndIso) : 0,
+    cancelAtIso ? Date.parse(cancelAtIso) : 0
+  );
+  let hasAccess =
+    status === "active" || status === "trialing" || accessUntilMs > nowMs;
+
+  // Treat “scheduled cancel” as true if either cancel_at_period_end OR cancel_at exists in the future
+  const scheduledCancel =
+    (cancelAtPeriodEnd && !!currentPeriodEndIso) ||
+    (!!cancelAtIso && Date.parse(cancelAtIso) > nowMs);
 
   return {
     hasAccess,
     status,
-    cancelAtPeriodEnd,
+    cancelAtPeriodEnd, // raw flag from Stripe
+    scheduledCancel, // derived, for UI
     currentPeriodEndIso,
     cancelAtIso,
     canceledAtIso,
@@ -95,7 +108,7 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
 
-  // ❗ RAW BODY for signature verification
+  // Raw body for signature verification
   const body = await req.text();
 
   let event: Stripe.Event;
@@ -134,14 +147,14 @@ export async function POST(req: NextRequest) {
           (s.client_reference_id as string | null) ||
           (s.metadata?.uid as string | undefined) ||
           null;
-
         if (customerId && uid) {
           await setFieldsByUid(uid, {
-            isPro: true, // refined on next subscription.updated
+            isPro: true, // refined by next subscription.updated
             stripeCustomerId: customerId,
             stripeUpdatedAt: new Date().toISOString(),
             subscriptionStatus: "active",
             cancelAtPeriodEnd: false,
+            scheduledCancel: false,
             currentPeriodEnd: null,
             cancelAt: null,
             canceledAt: null,
@@ -160,6 +173,7 @@ export async function POST(req: NextRequest) {
             isPro: c.hasAccess,
             subscriptionStatus: c.status,
             cancelAtPeriodEnd: c.cancelAtPeriodEnd,
+            scheduledCancel: c.scheduledCancel,
             currentPeriodEnd: c.currentPeriodEndIso,
             cancelAt: c.cancelAtIso,
             canceledAt: c.canceledAtIso,
@@ -174,19 +188,15 @@ export async function POST(req: NextRequest) {
         const sub = await ensureSubscription(event.data.object);
         const customerId = (sub.customer as string) ?? "";
         if (customerId) {
+          const c = computeAccess(sub);
           await setFieldsByCustomer(customerId, {
             isPro: false,
             subscriptionStatus: "canceled",
             cancelAtPeriodEnd: false,
-            currentPeriodEnd: toIsoFromSeconds(
-              readField(sub, "current_period_end", "currentPeriodEnd") ?? null
-            ),
-            cancelAt: toIsoFromSeconds(
-              readField(sub, "cancel_at", "cancelAt") ?? null
-            ),
-            canceledAt: toIsoFromSeconds(
-              readField(sub, "canceled_at", "canceledAt") ?? Date.now()
-            ),
+            scheduledCancel: false,
+            currentPeriodEnd: c.currentPeriodEndIso,
+            cancelAt: c.cancelAtIso,
+            canceledAt: c.canceledAtIso ?? new Date().toISOString(),
             stripeUpdatedAt: new Date().toISOString(),
           });
         }
