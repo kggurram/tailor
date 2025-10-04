@@ -1,4 +1,3 @@
-// src/app/api/stripe/webhook/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import Stripe from "stripe";
@@ -6,20 +5,20 @@ import Stripe from "stripe";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Read a field tolerating both snake_case and camelCase on Stripe types */
+/** Read a field tolerating both snake_case and camelCase on Stripe types (no `any`). */
 function readField<T = unknown>(
   obj: unknown,
   snake: string,
   camel: string
 ): T | undefined {
   if (!obj || typeof obj !== "object") return undefined;
-  const anyObj = obj as Record<string, unknown>;
-  return (anyObj[snake] as T) ?? (anyObj[camel] as T);
+  const rec = obj as Record<string, unknown>;
+  return (rec[snake] as T) ?? (rec[camel] as T);
 }
 
 function toIsoFromSeconds(val: unknown): string | null {
   if (typeof val === "number") {
-    const ms = val > 10_000_000_000 ? val : val * 1000;
+    const ms = val > 10_000_000_000 ? val : val * 1000; // accept sec or ms
     return new Date(ms).toISOString();
   }
   if (typeof val === "string") {
@@ -29,7 +28,7 @@ function toIsoFromSeconds(val: unknown): string | null {
   return null;
 }
 
-/** Always return a full subscription object from Stripe */
+/** Always return a full subscription object from Stripe. */
 async function ensureSubscription(obj: unknown): Promise<Stripe.Subscription> {
   const maybeId = readField<string>(obj, "id", "id");
   const maybeObject = readField<string>(obj, "object", "object");
@@ -45,20 +44,31 @@ async function ensureSubscription(obj: unknown): Promise<Stripe.Subscription> {
   return await stripe.subscriptions.retrieve(maybeId);
 }
 
-/** Compute access flags and dates; handle flexible billing fields */
+/** Compute access & scheduling flags, handling flexible billing fallbacks. */
 function computeAccess(sub: Stripe.Subscription) {
-  const status = sub.status; // 'active' | 'trialing' | ...
+  const status = sub.status; // 'active' | 'trialing' | 'past_due' | 'canceled' | ...
   const cancelAtPeriodEnd = Boolean(
     readField<boolean>(sub, "cancel_at_period_end", "cancelAtPeriodEnd")
   );
 
-  // Preferred: subscription.current_period_end. Fallbacks: first item period end, then cancel_at.
-  const currentPeriodEndRaw =
-    readField<number | string>(sub, "current_period_end", "currentPeriodEnd") ??
-    (Array.isArray((sub as any).items?.data)
-      ? (sub as any).items.data[0]?.current_period_end ??
-        (sub as any).items.data[0]?.currentPeriodEnd
-      : undefined);
+  // Preferred: subscription.current_period_end; Fallbacks: first item period end; then cancel_at
+  const subPeriodEndRaw = readField<number | string>(
+    sub,
+    "current_period_end",
+    "currentPeriodEnd"
+  );
+
+  let itemPeriodEndRaw: number | string | undefined;
+  const itemsList: Stripe.ApiList<Stripe.SubscriptionItem> | undefined =
+    sub.items;
+  if (itemsList && Array.isArray(itemsList.data) && itemsList.data.length > 0) {
+    const firstItemUnknown: unknown = itemsList.data[0];
+    itemPeriodEndRaw = readField<number | string>(
+      firstItemUnknown,
+      "current_period_end",
+      "currentPeriodEnd"
+    );
+  }
 
   const cancelAtRaw = readField<number | string>(sub, "cancel_at", "cancelAt");
   const canceledAtRaw = readField<number | string>(
@@ -67,39 +77,44 @@ function computeAccess(sub: Stripe.Subscription) {
     "canceledAt"
   );
 
-  const currentPeriodEndIso = toIsoFromSeconds(currentPeriodEndRaw ?? null);
+  const currentPeriodEndIso = toIsoFromSeconds(
+    subPeriodEndRaw ?? itemPeriodEndRaw ?? null
+  );
   const cancelAtIso = toIsoFromSeconds(cancelAtRaw ?? null);
   const canceledAtIso = toIsoFromSeconds(canceledAtRaw ?? null);
 
-  // Access while active/trialing, or until the later of period end / cancel_at (if present)
   const nowMs = Date.now();
   const accessUntilMs = Math.max(
     currentPeriodEndIso ? Date.parse(currentPeriodEndIso) : 0,
     cancelAtIso ? Date.parse(cancelAtIso) : 0
   );
-  let hasAccess =
-    status === "active" || status === "trialing" || accessUntilMs > nowMs;
 
-  // Treat “scheduled cancel” as true if either cancel_at_period_end OR cancel_at exists in the future
+  const baseAccess = status === "active" || status === "trialing";
+  const hasAccess = baseAccess || accessUntilMs > nowMs;
+
+  // Treat “scheduled cancel” as true if either (a) cancel_at_period_end with a period end, or (b) cancel_at is in the future
   const scheduledCancel =
-    (cancelAtPeriodEnd && !!currentPeriodEndIso) ||
-    (!!cancelAtIso && Date.parse(cancelAtIso) > nowMs);
+    (cancelAtPeriodEnd && Boolean(currentPeriodEndIso)) ||
+    (Boolean(cancelAtIso) && Date.parse(cancelAtIso as string) > nowMs);
+
+  const subscriptionId = String(readField<string>(sub, "id", "id") ?? "");
 
   return {
     hasAccess,
     status,
-    cancelAtPeriodEnd, // raw flag from Stripe
-    scheduledCancel, // derived, for UI
+    cancelAtPeriodEnd,
+    scheduledCancel,
     currentPeriodEndIso,
     cancelAtIso,
     canceledAtIso,
-    subscriptionId: String(readField<string>(sub, "id", "id") ?? ""),
+    subscriptionId,
   };
 }
 
 export async function POST(req: NextRequest) {
   const sig = req.headers.get("stripe-signature");
   const whSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
   if (!sig)
     return NextResponse.json({ error: "Missing signature" }, { status: 400 });
   if (!whSecret)
@@ -108,7 +123,7 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
 
-  // Raw body for signature verification
+  // RAW body for signature verification
   const body = await req.text();
 
   let event: Stripe.Event;
@@ -136,7 +151,9 @@ export async function POST(req: NextRequest) {
         .where("stripeCustomerId", "==", customerId)
         .limit(1)
         .get();
-      if (!q.empty) await q.docs[0].ref.set(fields, { merge: true });
+      if (!q.empty) {
+        await q.docs[0].ref.set(fields, { merge: true });
+      }
     }
 
     switch (event.type) {
