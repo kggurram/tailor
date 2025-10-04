@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { stripe } from "@/lib/stripe";
+import Stripe from "stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +32,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ url: session.url });
   } catch (err) {
+    const e = err as Stripe.StripeRawError;
     console.error("/api/billing/portal error", err);
-    return NextResponse.json({ error: "Portal failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: e?.message || "Portal failed" },
+      { status: 500 }
+    );
   }
 }
 
