@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import AuthStatus from "@/components/auth/AuthStatus";
 import BillingButtons from "@/components/billing/BillingButtons";
 import Link from "next/link";
+import Footer from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
   title: "Tailor AI",
@@ -29,10 +30,17 @@ export default function RootLayout({
             >
               History
             </Link>
+            <Link
+              href="/pricing"
+              className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+            >
+              Pricing
+            </Link>
             <BillingButtons />
             <AuthStatus />
           </header>
           {children}
+          <Footer />
         </div>
       </body>
     </html>

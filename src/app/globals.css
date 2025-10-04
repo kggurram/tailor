@@ -1,5 +1,6 @@
 /* Tailwind v4 import */
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 /* App-wide styles */
 :root {
