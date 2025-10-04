@@ -80,24 +80,35 @@ export default function BillingButtons() {
       const user = auth.currentUser;
       if (!user) throw new Error("Please sign in.");
       const idToken = await user.getIdToken(true);
+
       const res = await fetch("/api/billing/portal", {
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}` },
       });
 
-      // If user has no Stripe customer (Pro was toggled manually), fall back to checkout
-      if (res.status === 400) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        if (data?.error === "NO_CUSTOMER") {
-          // Send them through Checkout to create a real customer
-          await upgrade();
-          return;
-        }
+      // Try JSON, fall back to text (prevents “Unexpected end of JSON input”)
+      let json: { url?: string; error?: string } | null = null;
+      let text = "";
+      try {
+        json = await res.json();
+      } catch {
+        text = await res.text().catch(() => "");
       }
 
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) throw new Error(data.error || "Portal failed");
-      window.location.assign(data.url);
+      if (res.status === 400 && json?.error === "NO_CUSTOMER") {
+        // No Stripe customer yet → send them to Checkout to create one.
+        await upgrade();
+        return;
+      }
+
+      if (!res.ok) {
+        const msg = json?.error || text || `Portal failed (${res.status})`;
+        throw new Error(msg);
+      }
+
+      const url = json?.url;
+      if (!url) throw new Error("Portal did not return a URL.");
+      window.location.assign(url);
     } catch (e) {
       alert(getMsg(e));
     } finally {
