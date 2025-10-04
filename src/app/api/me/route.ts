@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const user = await requireUser(req);
@@ -16,5 +17,17 @@ export async function GET(req: NextRequest) {
   const hasCustomer =
     typeof stripeCustomerIdRaw === "string" && stripeCustomerIdRaw.length > 0;
 
-  return NextResponse.json({ isPro, hasCustomer });
+  const subscriptionStatus =
+    (snap.get("subscriptionStatus") as string | undefined) ?? null;
+  const cancelAtPeriodEnd = Boolean(snap.get("cancelAtPeriodEnd") ?? false);
+  const currentPeriodEnd =
+    (snap.get("currentPeriodEnd") as string | undefined) ?? null;
+
+  return NextResponse.json({
+    isPro,
+    hasCustomer,
+    subscriptionStatus,
+    cancelAtPeriodEnd,
+    currentPeriodEnd, // ISO string or null
+  });
 }
