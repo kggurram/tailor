@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 
+// tiny helpers to avoid `any`
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
+}
+function isTimestampLike(v: unknown): v is { toDate: () => Date } {
+  return isRecord(v) && typeof v.toDate === "function";
+}
+
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser(req);
@@ -9,7 +17,7 @@ export async function GET(req: NextRequest) {
 
     const [{ adminDb }] = await Promise.all([import("@/lib/firebase/admin")]);
 
-    // Query /users/{uid}/runs subcollection, order by createdAt
+    // Read from per-user subcollection to avoid composite indexes
     const snap = await adminDb
       .collection("users")
       .doc(user.uid)
@@ -19,25 +27,31 @@ export async function GET(req: NextRequest) {
       .get();
 
     const items = snap.docs.map((d) => {
-      const data = d.data() as any;
-      const createdAtIso = data?.createdAt?.toDate
-        ? data.createdAt.toDate().toISOString()
+      const raw: unknown = d.data();
+
+      const obj = isRecord(raw) ? raw : {};
+      const createdAt = obj["createdAt"];
+      const createdAtIso = isTimestampLike(createdAt)
+        ? createdAt.toDate().toISOString()
         : null;
+
+      const num = (k: string): number | null =>
+        typeof obj[k] === "number" ? (obj[k] as number) : null;
 
       return {
         id: d.id,
         createdAt: createdAtIso,
-        resumeLen: data.resumeLen ?? null,
-        jdLen: data.jdLen ?? null,
-        atsScore: data.atsScore ?? null,
-        missingKeywordsCount: data.missingKeywordsCount ?? null,
-        improvedBulletsCount: data.improvedBulletsCount ?? null,
-        coverLetterLen: data.coverLetterLen ?? null,
+        resumeLen: num("resumeLen"),
+        jdLen: num("jdLen"),
+        atsScore: num("atsScore"),
+        missingKeywordsCount: num("missingKeywordsCount"),
+        improvedBulletsCount: num("improvedBulletsCount"),
+        coverLetterLen: num("coverLetterLen"),
       };
     });
 
     return NextResponse.json({ items });
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("/api/history error", err);
     return NextResponse.json(
       { error: "Internal server error" },

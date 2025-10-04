@@ -5,7 +5,6 @@ import { auth } from "@/lib/firebase/client";
 
 type RunItem = {
   id: string;
-  userId: string;
   createdAt: string | null;
   resumeLen: number | null;
   jdLen: number | null;
@@ -14,6 +13,15 @@ type RunItem = {
   improvedBulletsCount: number | null;
   coverLetterLen: number | null;
 };
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
+}
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return "Unknown error";
+}
 
 export default function HistoryPage() {
   const [items, setItems] = useState<RunItem[] | null>(null);
@@ -33,19 +41,33 @@ export default function HistoryPage() {
           },
         });
 
-        const data = await res.json();
+        const data: unknown = await res.json().catch(() => ({}));
+
         if (!res.ok) {
-          if (res.status === 401)
-            throw new Error("Please sign in to view your history.");
-          throw new Error(
-            typeof data?.error === "string"
-              ? data.error
-              : "Failed to load history."
-          );
+          const msg =
+            (isRecord(data) && typeof data.error === "string" && data.error) ||
+            (res.status === 401
+              ? "Please sign in to view your history."
+              : "Failed to load history.");
+          throw new Error(msg);
         }
-        if (alive) setItems(data.items as RunItem[]);
-      } catch (err: any) {
-        if (alive) setError(err?.message ?? "Unknown error");
+
+        // validate shape
+        let parsed: RunItem[] = [];
+        if (isRecord(data) && Array.isArray(data.items)) {
+          parsed = data.items
+            .filter((x: unknown): x is RunItem => {
+              if (!isRecord(x)) return false;
+              // minimal checks
+              return typeof x.id === "string";
+            })
+            // cast after runtime checks
+            .map((x) => x as RunItem);
+        }
+
+        if (alive) setItems(parsed);
+      } catch (err: unknown) {
+        if (alive) setError(getErrorMessage(err));
       } finally {
         if (alive) setLoading(false);
       }
