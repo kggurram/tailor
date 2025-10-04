@@ -1,3 +1,4 @@
+// src/app/api/billing/checkout/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { stripe } from "@/lib/stripe";
@@ -21,21 +22,21 @@ export async function POST(req: NextRequest) {
 
     const priceId = need("STRIPE_PRICE_ID", process.env.STRIPE_PRICE_ID);
 
-    // Look up existing customer if any
     const [{ adminDb }] = await Promise.all([import("@/lib/firebase/admin")]);
     const doc = await adminDb.collection("users").doc(user.uid).get();
     const stripeCustomerId = doc.get("stripeCustomerId");
 
+    // ❗ No `customer_creation` in subscription mode.
+    // If we have an existing customer, pass it; otherwise pass customer_email and Stripe will create one.
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
       allow_promotion_codes: true,
-      // If the user already has a customer, reuse it; else let Checkout create it.
+      client_reference_id: user.uid,
+      customer_email: user.email ?? undefined, // harmless even if we also pass `customer` (Stripe will ignore)
       ...(typeof stripeCustomerId === "string" && stripeCustomerId.length > 0
         ? { customer: stripeCustomerId }
-        : { customer_creation: "always" as const }),
-      client_reference_id: user.uid,
-      customer_email: user.email, // harmless if customer exists
+        : {}),
       metadata: { uid: user.uid },
       success_url: `${baseUrl()}/pricing?checkout=success`,
       cancel_url: `${baseUrl()}/pricing?checkout=cancel`,
