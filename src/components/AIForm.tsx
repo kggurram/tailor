@@ -1,18 +1,23 @@
 "use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import Section from "@/components/Section";
 import Spinner from "@/components/ui/Spinner";
 import { tailorRequestSchema, type TailorResponse } from "@/lib/validators";
-import { auth } from "@/lib/firebase/client"; // ✅ get ID token for Authorization header
+import { auth } from "@/lib/firebase/client";
 
 const LS_KEY = "ai-resume-tailor:draft";
-const SOFT_RESUME_LIMIT = 12000; // visual cue only; hard limit enforced by Zod/server
+const SOFT_RESUME_LIMIT = 12000;
 const SOFT_JD_LIMIT = 9000;
 
 const exampleResume = `Paste your full resume here (plain text).`;
 const exampleJD = `Paste the full job description here.`;
+
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "object" && err && "toString" in err) return String(err);
+  return "Something went wrong";
+}
 
 export default function AIForm() {
   const [resumeText, setResumeText] = useState("");
@@ -22,7 +27,7 @@ export default function AIForm() {
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement | null>(null);
 
-  // Restore draft from localStorage
+  // Restore draft
   useEffect(() => {
     try {
       const raw = localStorage.getItem(LS_KEY);
@@ -41,15 +46,16 @@ export default function AIForm() {
 
   // Persist draft
   useEffect(() => {
-    const payload = JSON.stringify({ resumeText, jobDescription });
     try {
-      localStorage.setItem(LS_KEY, payload);
+      localStorage.setItem(
+        LS_KEY,
+        JSON.stringify({ resumeText, jobDescription })
+      );
     } catch {
       // ignore
     }
   }, [resumeText, jobDescription]);
 
-  // Character counters
   const resumeCount = resumeText.length;
   const jdCount = jobDescription.length;
   const resumeCounterClass =
@@ -62,88 +68,83 @@ export default function AIForm() {
     [loading, resumeText, jobDescription]
   );
 
-  async function onSubmit(e?: React.FormEvent) {
-    e?.preventDefault();
-    setError(null);
-    setResult(null);
+  const onSubmit = useCallback(
+    async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      setError(null);
+      setResult(null);
 
-    const parsed = tailorRequestSchema.safeParse({
-      resumeText,
-      jobDescription,
-    });
-    if (!parsed.success) {
-      const { formErrors, fieldErrors } = z.flattenError(parsed.error);
-      const msg =
-        formErrors[0] ??
-        fieldErrors.resumeText?.[0] ??
-        fieldErrors.jobDescription?.[0] ??
-        "Invalid input";
-      setError(msg);
-      // Move focus to the error region
-      requestAnimationFrame(() => errorRef.current?.focus());
-      return;
-    }
-
-    setLoading(true);
-    try {
-      // ✅ Include Firebase ID token if signed in
-      // ...inside try { } where you call fetch:
-      const idToken = await auth.currentUser?.getIdToken();
-
-      const res = await fetch("/api/tailor", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-        body: JSON.stringify({ resumeText, jobDescription }),
+      const parsed = tailorRequestSchema.safeParse({
+        resumeText,
+        jobDescription,
       });
-
-      // Try JSON first, then fall back to text for HTML error pages
-      let payload: any = null;
-      let isJson = true;
-      try {
-        payload = await res.json();
-      } catch {
-        isJson = false;
-        const text = await res.text().catch(() => "");
-        payload = { error: text || "Unknown server error" };
+      if (!parsed.success) {
+        const { formErrors, fieldErrors } = z.flattenError(parsed.error);
+        const msg =
+          formErrors[0] ??
+          fieldErrors.resumeText?.[0] ??
+          fieldErrors.jobDescription?.[0] ??
+          "Invalid input";
+        setError(msg);
+        requestAnimationFrame(() => errorRef.current?.focus());
+        return;
       }
 
-      if (!res.ok) {
-        if (res.status === 401)
-          throw new Error("Please sign in to use the tailor feature.");
-        if (res.status === 402) {
+      setLoading(true);
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        const res = await fetch("/api/tailor", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
+          body: JSON.stringify({ resumeText, jobDescription }),
+        });
+
+        // Robust parse (JSON → text fallback)
+        let payload: unknown;
+        let ok = res.ok;
+        try {
+          payload = await res.json();
+        } catch {
+          const t = await res.text().catch(() => "");
+          payload = { error: t };
+          ok = false;
+        }
+
+        if (!ok) {
+          const p = (payload ?? {}) as Record<string, unknown>;
+          if (res.status === 401)
+            throw new Error("Please sign in to use the tailor feature.");
+          if (res.status === 402)
+            throw new Error(
+              typeof p.error === "string"
+                ? p.error
+                : "Daily free limit reached."
+            );
+          if (res.status === 429)
+            throw new Error(
+              "OpenAI quota exceeded on the server. Add credits (or try later)."
+            );
           throw new Error(
-            typeof payload?.error === "string"
-              ? payload.error
-              : "Daily free limit reached."
+            typeof p.error === "string" ? p.error : "Request failed"
           );
         }
-        if (res.status === 429)
-          throw new Error(
-            "OpenAI quota exceeded on the server. Add credits (or try again later)."
-          );
-        throw new Error(
-          typeof payload?.error === "string"
-            ? payload.error
-            : isJson
-            ? JSON.stringify(payload.error)
-            : "Server error (non-JSON response)."
-        );
-      }
 
-      setResult(payload as TailorResponse);
-    } catch (err: any) {
-      setError(err?.message ?? "Something went wrong");
-      requestAnimationFrame(() => errorRef.current?.focus());
-    } finally {
-      setLoading(false);
-    }
-  }
+        setResult(payload as TailorResponse);
+      } catch (err: unknown) {
+        setError(getErrorMessage(err));
+        requestAnimationFrame(() => errorRef.current?.focus());
+      } finally {
+        setLoading(false);
+      }
+    },
+    [resumeText, jobDescription]
+  );
 
   function copy(text: string) {
-    navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(text);
   }
 
   function clearAll() {
@@ -154,20 +155,20 @@ export default function AIForm() {
     try {
       localStorage.removeItem(LS_KEY);
     } catch {
-      // ignore
+      /* ignore */
     }
   }
 
-  // Keyboard shortcut: Ctrl/⌘ + Enter to submit
+  // Keyboard shortcut: Ctrl/⌘ + Enter
   useEffect(() => {
     function handler(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && canSubmit) {
-        onSubmit();
+        void onSubmit();
       }
     }
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [canSubmit, resumeText, jobDescription]);
+  }, [canSubmit, onSubmit]);
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">

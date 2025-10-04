@@ -1,6 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
 import AuthStatus from "@/components/auth/AuthStatus";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Tailor AI",
@@ -21,6 +22,12 @@ export default function RootLayout({
             <h1 className="text-lg font-semibold tracking-tight">
               AI Resume Tailor
             </h1>
+            <Link
+              href="/history"
+              className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+            >
+              History
+            </Link>
             <AuthStatus />
           </header>
           {children}

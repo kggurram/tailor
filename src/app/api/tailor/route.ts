@@ -12,12 +12,16 @@ function utcDateKey(d = new Date()) {
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`; // e.g., "2025-10-03"
+  return `${y}-${m}-${day}`;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
 }
 
 export async function POST(req: NextRequest) {
   try {
-    // 1) Auth (no Firebase Admin imports yet)
+    // 1) Auth
     const user = await requireUser(req);
     if (!user) {
       return NextResponse.json(
@@ -37,13 +41,13 @@ export async function POST(req: NextRequest) {
     }
     const { resumeText, jobDescription } = parsed.data;
 
-    // 3) Lazy-load Admin pieces (faster cold starts, avoids signed-out crashes)
+    // 3) Lazy-load Admin
     const [{ adminDb }, { FieldValue }] = await Promise.all([
       import("@/lib/firebase/admin"),
       import("firebase-admin/firestore"),
     ]);
 
-    // 4) Profile & plan
+    // 4) Pro flag
     const userRef = adminDb.collection("users").doc(user.uid);
     const userSnap = await userRef.get();
     let isPro = false;
@@ -56,7 +60,7 @@ export async function POST(req: NextRequest) {
       isPro = !!userSnap.get("isPro");
     }
 
-    // 5) Daily usage counter (no composite index needed)
+    // 5) Daily usage counter (no composite index)
     const dateKey = utcDateKey(); // UTC day
     const usageRef = adminDb
       .collection("usage_daily")
@@ -71,7 +75,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 6) Call OpenAI and request strict JSON
+    // 6) Call OpenAI
     const system =
       'You are an expert technical recruiter and resume coach. Return JSON matching schema {"atsScore":number,"missingKeywords":string[],"improvedBullets":string[],"coverLetterDraft":string}. Keep bullets concise (max 8).';
     const userMsg = `RESUME:\n${resumeText}\n\nJOB DESCRIPTION:\n${jobDescription}`;
@@ -113,24 +117,28 @@ export async function POST(req: NextRequest) {
         );
       }
       result = validated.data;
-    } catch (err: any) {
-      // Map upstream errors cleanly for the client
-      const status = typeof err?.status === "number" ? err.status : 500;
-      const msg =
-        err?.error?.message ||
-        err?.message ||
-        (status === 429
-          ? "Upstream model quota exceeded."
-          : "Upstream model error.");
-      // If OpenAI quota/429, surface a friendly code so UI can show the right message
-      const normalizedStatus = status === 429 ? 429 : 502;
-      return NextResponse.json({ error: msg }, { status: normalizedStatus });
+    } catch (err: unknown) {
+      // Normalize upstream error
+      let status = 502;
+      let msg = "Upstream model error.";
+      if (isRecord(err)) {
+        if (typeof err.status === "number") status = err.status;
+        if (isRecord(err.error) && typeof err.error.message === "string") {
+          msg = err.error.message;
+        } else if (typeof err.message === "string") {
+          msg = err.message;
+        }
+      }
+      return NextResponse.json(
+        { error: msg },
+        { status: status === 429 ? 429 : 502 }
+      );
     }
 
-    // 7) Store run (non-PII metrics) + increment daily counter
+    // 7) Store run under /users/{uid}/runs and increment usage counter
+    const runsRef = userRef.collection("runs");
     await Promise.all([
-      adminDb.collection("runs").add({
-        userId: user.uid,
+      runsRef.add({
         createdAt: FieldValue.serverTimestamp(),
         resumeLen: resumeText.length,
         jdLen: jobDescription.length,
@@ -154,7 +162,7 @@ export async function POST(req: NextRequest) {
     ]);
 
     return NextResponse.json(result);
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("/api/tailor error", err);
     return NextResponse.json(
       { error: "Internal server error" },
