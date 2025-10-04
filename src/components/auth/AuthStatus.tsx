@@ -30,13 +30,13 @@ export default function AuthStatus() {
     <div className="flex items-center gap-3 text-sm">
       <Link
         href="/signin"
-        className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+        className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
       >
         Sign in
       </Link>
       <Link
         href="/signup"
-        className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+        className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
       >
         Sign up
       </Link>

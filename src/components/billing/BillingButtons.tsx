@@ -186,7 +186,7 @@ export default function BillingButtons() {
       <button
         onClick={upgrade}
         disabled={busy}
-        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs text-white hover:bg-emerald-500 disabled:opacity-60"
+        className="rounded-lg bg-emerald-600 px-3 py-1 text-sm text-white hover:bg-emerald-500 disabled:opacity-60"
       >
         Upgrade to Pro
       </button>
