@@ -20,25 +20,34 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
-        <div className="mx-auto max-w-5xl px-4 py-6">
-          <header className="mb-6 flex items-center justify-between">
-            <h1 className="text-lg font-semibold tracking-tight">
-              AI Resume Tailor
-            </h1>
-            <Link
-              href="/history"
-              className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
-            >
-              History
-            </Link>
-            <Link
-              href="/pricing"
-              className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
-            >
-              Pricing
-            </Link>
-            <BillingButtons />
-            <AuthStatus />
+        <div className="mx-auto max-w-6xl px-4 py-6">
+          <header className="mb-6 flex items-center w-full justify-between">
+            <div className="flex gap-4">
+              <Link href="/">
+                <h1 className="text-lg font-semibold">Tailor AI</h1>
+              </Link>
+
+              <div className="flex gap-2">
+                <Link
+                  href="/history"
+                  className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
+                >
+                  History
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
+                >
+                  Pricing
+                </Link>
+              </div>
+            </div>
+            <div className="">
+              <BillingButtons />
+            </div>
+            <div className="">
+              <AuthStatus />
+            </div>
           </header>
           {children}
           <Footer />

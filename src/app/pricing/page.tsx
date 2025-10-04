@@ -3,7 +3,7 @@ import BillingButtons from "@/components/billing/BillingButtons";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Pricing — AI Resume Tailor",
+  title: "Tailor AI — Pricing",
   description: "Simple pricing. Free tier to get started, Pro for unlimited.",
 };
 
@@ -24,12 +24,12 @@ function Check() {
 
 export default function PricingPage() {
   return (
-    <main className="mx-auto max-w-5xl">
+    <main className="mx-auto mt-16 max-w-5xl">
       <section className="mb-10 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">
+        <h1 className="text-4xl font-semibold tracking-tight">
           Simple pricing
         </h1>
-        <p className="mt-2 text-gray-300">
+        <p className="mt-2 text-gray-300 text-lg">
           Start free. Upgrade to Pro for unlimited tailoring and priority
           processing.
         </p>
@@ -74,7 +74,7 @@ export default function PricingPage() {
           <div className="mt-6">
             <Link
               href="/signup"
-              className="inline-flex w-full items-center justify-center rounded-xl border border-gray-700 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700/40"
+              className="inline-flex w-fit items-center justify-center rounded-xl border border-gray-700 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700/40"
             >
               Get started free
             </Link>
@@ -83,13 +83,13 @@ export default function PricingPage() {
 
         {/* Pro */}
         <div className="relative rounded-2xl border border-emerald-800/70 bg-emerald-900/10 p-6 ring-1 ring-inset ring-emerald-500/20">
-          <div className="absolute right-4 top-4 rounded-full border border-emerald-500/30 px-3 py-1 text-[10px] uppercase tracking-wide text-emerald-300">
-            Most Popular
-          </div>
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-xl font-semibold text-emerald-300">Pro</h2>
+            <div className="rounded-full border border-emerald-500/30 px-3 py-2 text-[10px] uppercase tracking-wide text-emerald-300">
+              Most Popular
+            </div>
             <div className="text-right">
-              <div className="text-3xl font-bold">$5</div>
+              <div className="text-3xl font-bold">$9</div>
               <div className="text-xs text-gray-400">per month</div>
             </div>
           </div>
@@ -131,13 +131,13 @@ export default function PricingPage() {
 
       {/* FAQ */}
       <section className="mt-12">
-        <h3 className="mb-4 text-lg font-semibold">FAQ</h3>
-        <div className="grid gap-3">
+        <h3 className="mb-4 text-2xl font-semibold">FAQ</h3>
+        <div className="grid gap-3 text-lg">
           <details className="rounded-xl border border-gray-800 bg-black/30 p-4">
             <summary className="cursor-pointer select-none font-medium">
               Can I use the Free plan forever?
             </summary>
-            <p className="mt-2 text-sm text-gray-300">
+            <p className="mt-2 text-lg text-gray-300">
               Yes. The Free plan includes 3 runs per day. Upgrade to Pro for
               unlimited runs and priority processing.
             </p>
@@ -146,7 +146,7 @@ export default function PricingPage() {
             <summary className="cursor-pointer select-none font-medium">
               What happens when I upgrade?
             </summary>
-            <p className="mt-2 text-sm text-gray-300">
+            <p className="mt-2 text-lg text-gray-300">
               Stripe handles checkout. After payment, your account is marked Pro
               instantly, and your daily cap is lifted.
             </p>
@@ -155,7 +155,7 @@ export default function PricingPage() {
             <summary className="cursor-pointer select-none font-medium">
               Can I cancel anytime?
             </summary>
-            <p className="mt-2 text-sm text-gray-300">
+            <p className="mt-2 text-lg text-gray-300">
               Yes—use the “Manage Billing” button to cancel or update. Your Pro
               access remains through the current period.
             </p>

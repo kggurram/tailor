@@ -203,7 +203,7 @@ export default function BillingButtons() {
           <button
             onClick={openPortal}
             disabled={busy}
-            className="rounded-lg bg-emerald-600 px-3 py-1 text-xs text-white hover:bg-emerald-500 disabled:opacity-60"
+            className="rounded-lg bg-emerald-600 px-3 py-1 text-sm text-white hover:bg-emerald-500 disabled:opacity-60"
             title="Resume subscription in Stripe Portal"
           >
             Resume subscription
@@ -211,12 +211,13 @@ export default function BillingButtons() {
           <button
             onClick={openPortal}
             disabled={busy}
-            className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
+            className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
+            title="Manage subscription in Stripe Portal"
           >
             Manage Billing
           </button>
           {accessUntil && (
-            <span className="text-xs text-gray-400">
+            <span className="text-sm text-gray-400">
               Access until {accessUntil}
             </span>
           )}

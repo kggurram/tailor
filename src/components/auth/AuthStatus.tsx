@@ -14,11 +14,11 @@ export default function AuthStatus() {
 
   if (email) {
     return (
-      <div className="flex items-center gap-3 text-sm">
+      <div className="flex items-center gap-4 text-sm">
         <span className="text-gray-300">{email}</span>
         <button
           onClick={() => signOut(auth)}
-          className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+          className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
         >
           Sign out
         </button>
