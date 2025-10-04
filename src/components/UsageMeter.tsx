@@ -72,11 +72,11 @@ export default function UsageMeter() {
 
   if (state.kind === "signedOut") {
     return (
-      <div className="text-xs text-gray-300">
+      <div className="text-sm text-gray-300">
         <Link href="/signin" className="underline">
           Sign in
         </Link>{" "}
-        to track daily usage.
+        to track daily usage
       </div>
     );
   }
@@ -90,7 +90,7 @@ export default function UsageMeter() {
 
   if (isPro) {
     return (
-      <div className="flex items-center gap-2 text-xs text-emerald-300">
+      <div className="flex items-center gap-2 text-sm text-emerald-300">
         <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
         Pro • Unlimited • {dateKey}
       </div>
@@ -102,7 +102,7 @@ export default function UsageMeter() {
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between text-xs text-gray-300">
+      <div className="flex items-center justify-between text-sm text-gray-300">
         <span>Free usage</span>
         <span>
           {label} • {state.data.dateKey}

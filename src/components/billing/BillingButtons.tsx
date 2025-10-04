@@ -162,7 +162,7 @@ export default function BillingButtons() {
     return (
       <Link
         href="/signin"
-        className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+        className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
       >
         Sign in to upgrade
       </Link>
@@ -227,12 +227,12 @@ export default function BillingButtons() {
           <button
             onClick={openPortal}
             disabled={busy}
-            className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
+            className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
           >
             Manage Billing
           </button>
           {accessUntil && (
-            <span className="text-xs text-gray-400">
+            <span className="text-sm text-gray-400">
               Access until {accessUntil}
             </span>
           )}
