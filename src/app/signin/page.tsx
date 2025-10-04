@@ -1,0 +1,60 @@
+"use client";
+import { useState } from "react";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "@/lib/firebase/client";
+import { useRouter } from "next/navigation";
+
+export default function SignInPage() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      router.replace("/");
+    } catch (err: any) {
+      setError(err?.message ?? "Sign in failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-md">
+      <h2 className="mb-4 text-xl font-semibold">Sign in</h2>
+      <form onSubmit={onSubmit} className="grid gap-3">
+        <input
+          className="rounded-lg border border-gray-700 bg-black/30 p-3 text-sm"
+          placeholder="Email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <input
+          className="rounded-lg border border-gray-700 bg-black/30 p-3 text-sm"
+          placeholder="Password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <button
+          disabled={loading}
+          className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-500 disabled:opacity-60"
+        >
+          {loading ? "Signing in…" : "Sign in"}
+        </button>
+        {error && (
+          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-sm text-red-200">
+            {error}
+          </div>
+        )}
+      </form>
+    </main>
+  );
+}
