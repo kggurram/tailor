@@ -1,6 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
 import AuthStatus from "@/components/auth/AuthStatus";
+import BillingButtons from "@/components/billing/BillingButtons";
 import Link from "next/link";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default function RootLayout({
             >
               History
             </Link>
+            <BillingButtons />
             <AuthStatus />
           </header>
           {children}
