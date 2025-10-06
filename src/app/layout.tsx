@@ -19,7 +19,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen h-full antialiased">
+      <body className="min-h-screen antialiased">
         <div className="mx-auto max-w-6xl py-6">
           <header className="mb-6 flex items-center w-full justify-between">
             <div className="flex gap-4">

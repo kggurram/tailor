@@ -2,19 +2,38 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+@layer utilities {
+  /* Chrome, Safari and Opera */
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
+
+  .scrollbar-hidden {
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* IE and Edge */
+  }
+}
+
 /* App-wide styles */
 :root {
   --bg: #0b0c10;
   --fg: #e5e7eb;
+  --footer-h: 56px;
 }
 html,
-body,
-#__next {
-  height: 100%;
+body {
+  min-height: 100%;
+  height: auto;
+  overflow-y: auto;
 }
 body {
   background: var(--bg);
   color: var(--fg);
+}
+
+#___next,
+#__next {
+  min-height: 100%;
 }
 
 * {

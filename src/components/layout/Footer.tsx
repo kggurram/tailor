@@ -4,8 +4,14 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="fixed bottom-0 max-w-6xl w-full mt-12 border-t border-gray-800/60 py-8 text-sm text-gray-400">
-      <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
+    <footer
+      style={{ background: "var(--bg)" }}
+      className="fixed bottom-0 py-4 z-40 bg-gray-700/60 max-w-6xl w-full border-t border-gray-800/60 text-sm text-gray-400"
+    >
+      <div
+        className="mx-auto flex max-w-5xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between"
+        // style={{ height: "var(--footer-h)" }}
+      >
         <div className="text-gray-300 flex gap-2">
           <span className="font-medium text-gray-200">Tailor AI</span>
           <p>·</p>

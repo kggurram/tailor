@@ -105,7 +105,8 @@ export default function UsageMeter() {
       <div className="flex items-center gap-2 text-sm text-gray-300">
         <span>Free usage:</span>
         <span>
-          {label} • {state.data.dateKey}
+          {label}
+          {/* • {state.data.dateKey} */}
         </span>
       </div>
       <div className="h-2 mt-1 w-64 rounded-full bg-gray-800">

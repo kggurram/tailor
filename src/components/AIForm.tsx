@@ -1,3 +1,4 @@
+// src/components/AIForm.tsx
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
@@ -15,8 +16,16 @@ const exampleJD = `Paste the full job description here.`;
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
-  if (typeof err === "object" && err && "toString" in err) return String(err);
-  return "Something went wrong";
+  if (typeof err === "string") return err;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return "Something went wrong. Please try again.";
+  }
+}
+
+function copy(text: string) {
+  void navigator.clipboard.writeText(text);
 }
 
 export default function AIForm() {
@@ -25,19 +34,20 @@ export default function AIForm() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<TailorResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const errorRef = useRef<HTMLDivElement | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   // Restore draft
   useEffect(() => {
     try {
       const raw = localStorage.getItem(LS_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as {
-          resumeText?: string;
-          jobDescription?: string;
-        };
-        setResumeText(parsed.resumeText ?? "");
-        setJobDescription(parsed.jobDescription ?? "");
+        const parsed = z
+          .object({ resumeText: z.string(), jobDescription: z.string() })
+          .safeParse(JSON.parse(raw));
+        if (parsed.success) {
+          setResumeText(parsed.data.resumeText);
+          setJobDescription(parsed.data.jobDescription);
+        }
       }
     } catch {
       // ignore
@@ -79,39 +89,31 @@ export default function AIForm() {
         jobDescription,
       });
       if (!parsed.success) {
-        const { formErrors, fieldErrors } = z.flattenError(parsed.error);
-        const msg =
-          formErrors[0] ??
-          fieldErrors.resumeText?.[0] ??
-          fieldErrors.jobDescription?.[0] ??
-          "Invalid input";
-        setError(msg);
+        const first = parsed.error.issues[0]?.message ?? "Invalid input";
+        setError(first);
         requestAnimationFrame(() => errorRef.current?.focus());
         return;
       }
 
       setLoading(true);
       try {
-        const idToken = await auth.currentUser?.getIdToken();
+        const user = auth.currentUser;
+        const idToken = user ? await user.getIdToken(true) : null;
+
         const res = await fetch("/api/tailor", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
           },
-          body: JSON.stringify({ resumeText, jobDescription }),
+          body: JSON.stringify({
+            resumeText: parsed.data.resumeText,
+            jobDescription: parsed.data.jobDescription,
+          }),
         });
 
-        // Robust parse (JSON → text fallback)
-        let payload: unknown;
-        let ok = res.ok;
-        try {
-          payload = await res.json();
-        } catch {
-          const t = await res.text().catch(() => "");
-          payload = { error: t };
-          ok = false;
-        }
+        const ok = res.ok;
+        const payload = await res.json().catch(() => null);
 
         if (!ok) {
           const p = (payload ?? {}) as Record<string, unknown>;
@@ -121,13 +123,11 @@ export default function AIForm() {
             );
           if (res.status === 402)
             throw new Error(
-              typeof p.error === "string"
-                ? p.error
-                : "Daily free limit reached."
+              typeof p.error === "string" ? p.error : "Daily free limit reached"
             );
           if (res.status === 429)
             throw new Error(
-              "OpenAI quota exceeded on the server. Add credits (or try later)."
+              "Requests exceeded on the server (try again later)"
             );
           throw new Error(
             typeof p.error === "string" ? p.error : "Request failed"
@@ -145,27 +145,11 @@ export default function AIForm() {
     [resumeText, jobDescription]
   );
 
-  function copy(text: string) {
-    void navigator.clipboard.writeText(text);
-  }
-
-  function clearAll() {
-    setResumeText("");
-    setJobDescription("");
-    setResult(null);
-    setError(null);
-    try {
-      localStorage.removeItem(LS_KEY);
-    } catch {
-      /* ignore */
-    }
-  }
-
-  // Keyboard shortcut: Ctrl/⌘ + Enter
+  // Keyboard submit: Ctrl/Cmd + Enter
   useEffect(() => {
-    function handler(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && canSubmit) {
-        void onSubmit();
+    function handler(ev: KeyboardEvent) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && canSubmit) {
+        onSubmit();
       }
     }
     window.addEventListener("keydown", handler);
@@ -173,55 +157,65 @@ export default function AIForm() {
   }, [canSubmit, onSubmit]);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <form onSubmit={onSubmit} className="grid gap-4">
-        <label className="grid gap-2">
-          <span className="text-sm text-gray-300">Resume (plain text)</span>
+    <div className="grid gap-4 lg:grid-cols-2 items-start mb-20 scrollbar-hidden">
+      {/* Left column: form */}
+      <form onSubmit={onSubmit} className="grid gap-4 ">
+        <label className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
+          <span className="text-lg font-semibold text-gray-100">
+            Resume (Plain Text)
+          </span>
           <textarea
             value={resumeText}
             onChange={(e) => setResumeText(e.target.value)}
             placeholder={exampleResume}
-            className="min-h-[200px] w-full resize-y rounded-xl border border-gray-700 bg-black/30 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="min-h-[200px] w-full scrollbar-hidden resize-y rounded-xl bg-black/30 p-4 text-md focus:outline-none focus:ring-1 focus:ring-blue-500"
             required
             aria-describedby="resume-counter"
           />
-          <div id="resume-counter" className={`text-xs ${resumeCounterClass}`}>
-            {resumeCount.toLocaleString()} chars
-          </div>
+          <span id="resume-counter" className={`text-sm ${resumeCounterClass}`}>
+            {resumeCount} chars
+          </span>
         </label>
 
-        <label className="grid gap-2">
-          <span className="text-sm text-gray-300">Job Description</span>
+        <label className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
+          <span className="text-lg text-gray-100 mb-2 font-semibold">
+            Job Description
+          </span>
           <textarea
             value={jobDescription}
             onChange={(e) => setJobDescription(e.target.value)}
             placeholder={exampleJD}
-            className="min-h-[200px] w-full resize-y rounded-xl border border-gray-700 bg-black/30 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="min-h-[200px] w-full scrollbar-hidden resize-y rounded-xl bg-black/30 p-4 text-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             required
             aria-describedby="jd-counter"
           />
-          <div id="jd-counter" className={`text-xs ${jdCounterClass}`}>
-            {jdCount.toLocaleString()} chars
-          </div>
+          <span id="jd-counter" className={`text-sm ${jdCounterClass}`}>
+            {jdCount} chars
+          </span>
         </label>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
             type="submit"
             disabled={!canSubmit}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-60"
-            aria-busy={loading}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-md font-medium text-white hover:bg-blue-500 disabled:opacity-60"
           >
             {loading ? (
-              <Spinner label="Tailoring…" />
+              <>
+                <Spinner label="Tailoring..." />
+                {/* <span>Tailoring…</span> */}
+              </>
             ) : (
-              <>Tailor Resume & Draft Cover Letter</>
+              <span>Tailor Resume & Draft Cover Letter</span>
             )}
           </button>
           <button
             type="button"
-            onClick={clearAll}
-            className="rounded-xl border border-gray-700 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700/40"
+            onClick={() => {
+              setResult(null);
+              setError(null);
+            }}
+            className="rounded-lg border border-gray-700 px-3 py-1.5 text-md text-gray-200 hover:bg-gray-700/40"
           >
             Clear
           </button>
@@ -231,7 +225,7 @@ export default function AIForm() {
           <div
             ref={errorRef}
             tabIndex={-1}
-            className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="rounded-md border border-red-700/60 bg-red-950/40 p-3 text-sm text-red-200"
             role="alert"
             aria-live="assertive"
           >
@@ -240,7 +234,9 @@ export default function AIForm() {
         )}
       </form>
 
-      <div className="grid gap-4">
+      {/* Right column: results */}
+      {/* Make this column independently scrollable on wide screens so the page never “locks”. */}
+      <div className="grid gap-4 scrollbar-hidden">
         {loading && (
           <Section title="Generating…">
             <div className="grid gap-3">
@@ -253,11 +249,13 @@ export default function AIForm() {
         )}
 
         {result && !loading && (
-          <>
+          // <>
+          <div className="space-y-4">
+            {/* ATS */}
             <Section title={`ATS Match Score: ${result.atsScore}%`}>
-              <div className="text-sm text-gray-300">
+              <div className="text-md text-gray-300">
                 Missing Keywords:
-                <ul className="mt-2 list-inside list-disc text-gray-200">
+                <ul className="mt-2 list-inside scrollbar-hidden list-disc text-gray-200 overflow-y-auto pr-2">
                   {result.missingKeywords.map((k, i) => (
                     <li key={i}>{k}</li>
                   ))}
@@ -265,8 +263,9 @@ export default function AIForm() {
               </div>
             </Section>
 
+            {/* Bullets */}
             <Section title="Improved Bullet Suggestions">
-              <ul className="grid gap-2 text-sm text-gray-200">
+              <ul className="grid gap-3 text-md scrollbar-hidden text-gray-200 max-h-96 overflow-y-auto pr-2">
                 {result.improvedBullets.map((b, i) => (
                   <li key={i} className="rounded-lg border border-gray-700 p-3">
                     {b}
@@ -276,29 +275,32 @@ export default function AIForm() {
               <div className="pt-2">
                 <button
                   onClick={() => copy(result.improvedBullets.join("\n"))}
-                  className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+                  className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
                 >
                   Copy bullets
                 </button>
               </div>
             </Section>
 
+            {/* Cover letter */}
             <Section title="Cover Letter Draft">
               <textarea
                 readOnly
                 value={result.coverLetterDraft}
-                className="min-h-[220px] w-full resize-y rounded-xl border border-gray-700 bg-black/30 p-3 text-sm"
+                className="min-h-[220px] scrollbar-hidden max-h-[420px] w-full resize-y rounded-xl bg-black/30 p-3 text-md"
               />
-              <div className="pt-2">
+              <div className="">
                 <button
                   onClick={() => copy(result.coverLetterDraft)}
-                  className="rounded-lg border border-gray-700 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700/40"
+                  className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
                 >
                   Copy cover letter
                 </button>
               </div>
             </Section>
-          </>
+          </div>
+
+          // </>
         )}
       </div>
     </div>

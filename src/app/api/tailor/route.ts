@@ -11,24 +11,24 @@ export const dynamic = "force-dynamic";
 // ----- Config -----
 const FREE_DAILY_LIMIT = 3;
 const FREE_MODEL = process.env.OPENAI_FREE_MODEL ?? "gpt-4o-mini";
-const PRO_MODEL = process.env.OPENAI_PRO_MODEL ?? "gpt-4o";
+const PRO_MODEL = process.env.OPENAI_PRO_MODEL ?? "chatgpt-4o-latest";
 const FREE_SLOWDOWN_MS = Number(process.env.FREE_SLOWDOWN_MS ?? "0");
 
 // ----- Helpers -----
-function utcDateKey(d = new Date()) {
+function utcDateKey(): string {
+  const d = new Date();
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${day}`; // YYYY-MM-DD
 }
-
 function msg(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
   return "Unexpected error";
 }
 
-// Body validation
+// Body validation (client’s stricter checks still apply on the frontend)
 const BodySchema = z.object({
   resumeText: z.string().min(50, "Resume text is too short"),
   jobDescription: z.string().min(50, "Job description is too short"),
@@ -37,7 +37,7 @@ const BodySchema = z.object({
 // ----- Route -----
 export async function POST(req: NextRequest) {
   try {
-    // Auth (no email verification gate)
+    // Auth
     const user = await requireUser(req);
     if (!user) {
       return NextResponse.json(
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
       await new Promise((r) => setTimeout(r, FREE_SLOWDOWN_MS));
     }
 
-    // Compute ATS report (local, no cost)
+    // Compute ATS report (local)
     const atsReport: ATSReport = computeATSReport(resumeText, jobDescription);
 
     // Choose model based on plan
@@ -127,7 +127,6 @@ export async function POST(req: NextRequest) {
         { role: "system", content: system },
         { role: "user", content: userContent },
       ],
-      // Keep temperature moderate; Pro model will usually produce better structure
       temperature: isPro ? 0.5 : 0.7,
     });
 
@@ -156,7 +155,7 @@ export async function POST(req: NextRequest) {
       typeof gen.coverLetter === "string" ? gen.coverLetter : "";
     const bullets =
       Array.isArray(gen.bullets) &&
-      gen.bullets.every((b) => typeof b === "string")
+      (gen.bullets as unknown[]).every((b) => typeof b === "string")
         ? (gen.bullets as string[])
         : [];
 
@@ -167,7 +166,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Write history doc
+    // Write history doc (names aligned with /api/history expectations)
     const runRef = adminDb
       .collection("users")
       .doc(user.uid)
@@ -179,14 +178,20 @@ export async function POST(req: NextRequest) {
       tailoredResume,
       coverLetter,
       bullets,
-      atsCoveragePct: atsReport.keywordCoveragePct,
-      atsMissingCount: atsReport.topMissingKeywords.length,
+      // metrics used by /api/history
+      resumeLen: resumeText.length,
+      jdLen: jobDescription.length,
+      atsScore: atsReport.keywordCoveragePct,
+      missingKeywordsCount: atsReport.topMissingKeywords.length,
+      improvedBulletsCount: bullets.length,
+      coverLetterLen: coverLetter.length,
+      // meta
       createdAt: FieldValue.serverTimestamp(),
       model: modelToUse,
       plan: isPro ? "pro" : "free",
     });
 
-    // Increment usage for Free (after success)
+    // Track Free usage (increment count) — optional for Pro
     if (!isPro) {
       const snap = await usageRef.get();
       await usageRef.set(
@@ -201,22 +206,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Success response (what your UI consumes)
+    // Success response — match TailorResponse in src/lib/validators.ts
     return NextResponse.json({
-      tailoredResume,
-      coverLetter,
-      bullets,
-      isPro,
-      atsReport,
+      atsScore: atsReport.keywordCoveragePct,
+      missingKeywords: atsReport.topMissingKeywords,
+      improvedBullets: bullets,
+      coverLetterDraft: coverLetter,
     });
   } catch (e) {
     const m = msg(e);
 
     // Handle OpenAI quota explicitly
-    if (
-      m.toLowerCase().includes("insufficient_quota") ||
-      m.toLowerCase().includes("quota")
-    ) {
+    if (typeof m === "string" && /quota|insufficient|billing|credit/i.test(m)) {
       return NextResponse.json(
         {
           error:
