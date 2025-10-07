@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
+// Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function getErrMessage(e: unknown): string {
@@ -15,7 +16,7 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
-// Having GET/OPTIONS helps Vercel’s router “see” the route and allowed methods.
+// Optional helper endpoints (useful health check)
 export async function OPTIONS() {
   return NextResponse.json(
     { ok: true },
@@ -32,11 +33,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    // 🔑 Lazy-import Node-only libs inside the handler to avoid any edge/static bundling confusion.
-    const [{ pdf }, mammoth] = await Promise.all([
-      import("pdf-parse"),
-      import("mammoth"),
-    ]);
+    // Lazy-import to avoid any bundler/runtime ambiguity
+    const mammoth = await import("mammoth");
 
     const form = await request.formData();
     const maybeFile = form.get("file");
@@ -46,6 +44,7 @@ export async function POST(request: Request) {
     }
     const file = maybeFile;
 
+    // Basic size check
     if (typeof file.size === "number" && file.size > MAX_BYTES) {
       return NextResponse.json(
         { error: "File too large. Max 10MB." },
@@ -61,8 +60,33 @@ export async function POST(request: Request) {
     let text = "";
 
     if (mime === "application/pdf" || name.endsWith(".pdf")) {
-      const data = await pdf(buffer);
-      text = data.text || "";
+      // Try legacy build first (CommonJS), then ESM build as a fallback.
+      // Both are declared in src/types/pdfjs-dist.d.ts to satisfy TS.
+      let pdfjs: any;
+      try {
+        pdfjs = await import("pdfjs-dist/legacy/build/pdf.js");
+      } catch {
+        pdfjs = await import("pdfjs-dist/build/pdf.mjs");
+      }
+
+      // Disable worker in serverless environment
+      pdfjs.GlobalWorkerOptions.workerSrc = undefined;
+
+      const uint8 = new Uint8Array(buffer);
+      const loadingTask = pdfjs.getDocument({ data: uint8 });
+      const doc = await loadingTask.promise;
+
+      const parts: string[] = [];
+      for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
+        const page = await doc.getPage(pageNum);
+        const content = await page.getTextContent();
+        const strings = content.items
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .map((it: any) => (typeof it?.str === "string" ? it.str : ""))
+          .filter(Boolean);
+        parts.push(strings.join(" "));
+      }
+      text = parts.join("\n\n");
     } else if (
       mime ===
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
@@ -82,12 +106,13 @@ export async function POST(request: Request) {
       );
     }
 
+    // Normalize whitespace a bit
     text = text
       .replace(/\r\n/g, "\n")
       .replace(/\u0000/g, "")
       .trim();
 
-    return NextResponse.json({ text }, { status: 200 });
+    return NextResponse.json({ text });
   } catch (err: unknown) {
     return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
