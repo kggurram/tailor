@@ -1,38 +1,19 @@
 // src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
-// Ensure a Node serverless function (not Edge) and prevent static optimization
+// Ensure Node.js runtime so we can use native modules and external libs
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
-export const fetchCache = "force-no-store";
-// export const preferredRegion = "auto"; // optional
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
 
+// Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function getErrMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === "string") return e;
   return "Extraction failed.";
-}
-
-// Helpful for preflight or accidental GET checks on the route
-export async function OPTIONS() {
-  return NextResponse.json(
-    { ok: true },
-    { status: 200, headers: { Allow: "POST,OPTIONS,GET" } }
-  );
-}
-
-// Harmless GET so the route isn’t pruned during optimization
-export async function GET() {
-  return NextResponse.json(
-    { ok: true, route: "/api/extract-text" },
-    { status: 200, headers: { Allow: "POST,OPTIONS,GET" } }
-  );
 }
 
 export async function POST(request: Request) {
@@ -45,6 +26,7 @@ export async function POST(request: Request) {
     }
     const file = maybeFile;
 
+    // Basic size check
     if (typeof file.size === "number" && file.size > MAX_BYTES) {
       return NextResponse.json(
         { error: "File too large. Max 10MB." },
@@ -81,12 +63,13 @@ export async function POST(request: Request) {
       );
     }
 
+    // Normalize whitespace a bit
     text = text
       .replace(/\r\n/g, "\n")
       .replace(/\u0000/g, "")
       .trim();
 
-    return NextResponse.json({ text }, { status: 200 });
+    return NextResponse.json({ text });
   } catch (err: unknown) {
     return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
