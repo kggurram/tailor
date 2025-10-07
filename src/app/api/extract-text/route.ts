@@ -33,7 +33,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    // Lazy-import to avoid any bundler/runtime ambiguity
+    // Lazy-import to avoid bundler/runtime ambiguity
     const mammoth = await import("mammoth");
 
     const form = await request.formData();
@@ -60,14 +60,8 @@ export async function POST(request: Request) {
     let text = "";
 
     if (mime === "application/pdf" || name.endsWith(".pdf")) {
-      // Try legacy build first (CommonJS), then ESM build as a fallback.
-      // Both are declared in src/types/pdfjs-dist.d.ts to satisfy TS.
-      let pdfjs: any;
-      try {
-        pdfjs = await import("pdfjs-dist/legacy/build/pdf.js");
-      } catch {
-        pdfjs = await import("pdfjs-dist/build/pdf.mjs");
-      }
+      // ✅ Use the ESM build that Turbopack can resolve
+      const pdfjs = await import("pdfjs-dist/build/pdf.mjs");
 
       // Disable worker in serverless environment
       pdfjs.GlobalWorkerOptions.workerSrc = undefined;
@@ -80,11 +74,12 @@ export async function POST(request: Request) {
       for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
         const page = await doc.getPage(pageNum);
         const content = await page.getTextContent();
-        const strings = content.items
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .map((it: any) => (typeof it?.str === "string" ? it.str : ""))
-          .filter(Boolean);
-        parts.push(strings.join(" "));
+        const strings = (content.items as unknown[]).map((it) => {
+          // content.items has heterogeneous shapes; pick out text safely
+          const s = (it as { str?: unknown })?.str;
+          return typeof s === "string" ? s : "";
+        });
+        parts.push(strings.filter(Boolean).join(" "));
       }
       text = parts.join("\n\n");
     } else if (
