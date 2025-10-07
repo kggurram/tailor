@@ -273,7 +273,8 @@ export default function AIForm() {
       clearTimeout(id1);
       clearTimeout(id2);
     };
-  }, [result]);
+    // Include hint objects to satisfy react-hooks/exhaustive-deps (they are stable)
+  }, [result, kwListHint, bulletsListHint, coverLetterHint]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 items-start mb-20 scrollbar-hidden">
@@ -291,8 +292,7 @@ export default function AIForm() {
 
       {/* Left column: form */}
       <form onSubmit={onSubmit} className="grid gap-4 ">
-        {/* Resume block: replace outer <label> with <div>.
-            Use a dedicated <label htmlFor="resume-text"> ONLY for the textarea title. */}
+        {/* Resume block */}
         <div className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
           <label
             htmlFor="resume-text"
@@ -327,7 +327,7 @@ export default function AIForm() {
           </span>
         </div>
 
-        {/* JD block: same pattern, label only ties to textarea */}
+        {/* JD block */}
         <div className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
           <label
             htmlFor="jd-textarea"
@@ -466,7 +466,6 @@ export default function AIForm() {
                   value={result.coverLetterDraft}
                   className="min-h-[280px] scrollbar-hidden max-h-[420px] w-full resize-y rounded-xl bg-black/30 p-3 text-md"
                 />
-                {/* If you want the hint here too, uncomment next line */}
                 {/* <OverflowDownHint show={coverLetterHint.show} /> */}
               </div>
               <div className="">

@@ -254,8 +254,8 @@ function computeATSFromKeywords(resumeText: string, jdKeywords: string[]) {
   };
 }
 
-// Robust JSON extraction
-function extractJSON(raw: string): any | null {
+// Robust JSON extraction (typed)
+function extractJSON(raw: string): unknown | null {
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -286,6 +286,12 @@ const llmSchema = z.object({
 // Does model support response_format: json_schema?
 function modelSupportsJsonSchema(model: string): boolean {
   return /(gpt-4o-mini|^o4\b|^o3\b|gpt-4\.1)/i.test(model);
+}
+
+function getErrMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  return "Internal Server Error";
 }
 
 // ------------------------------- route --------------------------------------
@@ -363,7 +369,6 @@ export async function POST(req: Request) {
       "JSON keys: industry, keywords, tailoredResume, coverLetter, bullets.",
     ].join("\n");
 
-    // IMPORTANT: make the messages array mutable (no `as const`)
     const messages = [
       { role: "system" as const, content: system },
       { role: "user" as const, content: userMsg },
@@ -494,9 +499,7 @@ export async function POST(req: Request) {
       improvedBullets,
       coverLetterDraft,
     });
-  } catch (err: any) {
-    const msg =
-      typeof err?.message === "string" ? err.message : "Internal Server Error";
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
 }

@@ -10,14 +10,21 @@ import * as mammoth from "mammoth";
 // Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
+function getErrMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  return "Extraction failed.";
+}
+
 export async function POST(request: Request) {
   try {
     const form = await request.formData();
-    const file = form.get("file");
+    const maybeFile = form.get("file");
 
-    if (!(file instanceof File)) {
+    if (!(maybeFile instanceof File)) {
       return NextResponse.json({ error: "No file provided." }, { status: 400 });
     }
+    const file = maybeFile;
 
     // Basic size check
     if (typeof file.size === "number" && file.size > MAX_BYTES) {
@@ -63,9 +70,7 @@ export async function POST(request: Request) {
       .trim();
 
     return NextResponse.json({ text });
-  } catch (err: any) {
-    const msg =
-      typeof err?.message === "string" ? err.message : "Extraction failed.";
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
 }

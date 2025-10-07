@@ -5,9 +5,14 @@ import Link from "next/link";
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
-  User,
 } from "firebase/auth";
 import { auth } from "../../lib/firebase/client";
+
+function getErrMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  return "Failed to sign up.";
+}
 
 export default function SignUpPage() {
   const [email, setEmail] = useState("");
@@ -23,7 +28,7 @@ export default function SignUpPage() {
     process.env.NEXT_PUBLIC_APP_URL ||
     "";
 
-  function actionCodeSettingsFor(_user: User) {
+  function actionCodeSettingsFor() {
     return {
       url: `${appUrl}/signin`,
       handleCodeInApp: false,
@@ -53,7 +58,7 @@ export default function SignUpPage() {
 
       const cred = await createUserWithEmailAndPassword(auth, email, password);
 
-      await sendEmailVerification(cred.user, actionCodeSettingsFor(cred.user));
+      await sendEmailVerification(cred.user, actionCodeSettingsFor());
 
       // Force sign-out so user must verify then sign in
       await auth.signOut();
@@ -65,8 +70,8 @@ export default function SignUpPage() {
       setEmail("");
       setPassword("");
       setConfirm("");
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to sign up.");
+    } catch (err: unknown) {
+      setError(getErrMessage(err));
       // Clear the flag on error so normal header behavior resumes
       try {
         localStorage.removeItem("tailorai:signup-pending");

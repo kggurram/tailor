@@ -6,6 +6,12 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../lib/firebase/client";
 
+function getErrMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  return "Failed to sign in.";
+}
+
 export default function SignInPage() {
   const router = useRouter();
 
@@ -39,8 +45,8 @@ export default function SignInPage() {
       }
 
       router.replace("/");
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to sign in.");
+    } catch (err: unknown) {
+      setError(getErrMessage(err));
     } finally {
       setSubmitting(false);
     }

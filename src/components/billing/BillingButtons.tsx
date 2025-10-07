@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { auth } from "@/lib/firebase/client";
 import { onAuthStateChanged } from "firebase/auth";
 
@@ -73,7 +72,6 @@ export default function BillingButtons() {
 
   const accessUntilIso = useMemo(() => {
     if (state.status !== "loaded") return null;
-    // Use currentPeriodEnd if present, else cancelAt (covers flexible billing)
     return state.currentPeriodEnd || state.cancelAt || null;
   }, [state]);
 
@@ -129,7 +127,6 @@ export default function BillingButtons() {
       }
 
       if (res.status === 400 && json?.error === "NO_CUSTOMER") {
-        // No Stripe customer yet (e.g., Pro manually toggled). Create one via Checkout.
         await upgrade();
         return;
       }
@@ -147,7 +144,6 @@ export default function BillingButtons() {
     }
   }
 
-  // Loading skeleton
   if (state.status === "loading") {
     return (
       <div
@@ -157,20 +153,10 @@ export default function BillingButtons() {
     );
   }
 
-  // Signed out
   if (state.status === "signedOut") {
-    return (
-      // <Link
-      //   href="/signin"
-      //   className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
-      // >
-      //   Sign in to upgrade
-      // </Link>
-      <></>
-    );
+    return <></>;
   }
 
-  // Loaded
   const { isPro, hasCustomer, scheduledCancel, cancelAtPeriodEnd } =
     state.status === "loaded"
       ? state
@@ -181,7 +167,6 @@ export default function BillingButtons() {
           cancelAtPeriodEnd: false,
         };
 
-  // Free (or Pro without a real Stripe customer) → take to Checkout
   if (!isPro || !hasCustomer) {
     return (
       <button
@@ -194,7 +179,6 @@ export default function BillingButtons() {
     );
   }
 
-  // Pro with customer
   const showResume = scheduledCancel || cancelAtPeriodEnd;
 
   return (
@@ -228,7 +212,7 @@ export default function BillingButtons() {
           <button
             onClick={openPortal}
             disabled={busy}
-            className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40 disabled:opacity-60"
+            className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
           >
             Manage Billing
           </button>
