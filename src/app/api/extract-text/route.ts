@@ -1,8 +1,10 @@
-// src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
 // Ensure Node.js runtime so we can use native modules and external libs
 export const runtime = "nodejs";
+// ✅ Force dynamic so Vercel doesn’t prerender this route as GET-only
+export const dynamic = "force-dynamic";
+// (Optional) if you want: export const preferredRegion = "auto";
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
@@ -16,6 +18,11 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
+// ✅ (Optional) handle OPTIONS in case a preflight happens in some setups
+export async function OPTIONS() {
+  return NextResponse.json({ ok: true }, { status: 200 });
+}
+
 export async function POST(request: Request) {
   try {
     const form = await request.formData();
@@ -26,7 +33,6 @@ export async function POST(request: Request) {
     }
     const file = maybeFile;
 
-    // Basic size check
     if (typeof file.size === "number" && file.size > MAX_BYTES) {
       return NextResponse.json(
         { error: "File too large. Max 10MB." },
@@ -63,7 +69,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Normalize whitespace a bit
     text = text
       .replace(/\r\n/g, "\n")
       .replace(/\u0000/g, "")
