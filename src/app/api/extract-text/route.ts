@@ -1,14 +1,15 @@
-// src/app/api/extract-text/route.ts
-import { NextResponse, NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 
-// Node runtime for pdf-parse / mammoth
+// Ensure Node.js runtime so we can use native modules and external libs
 export const runtime = "nodejs";
-// Ensure this route is not statically optimized
+// ✅ Force dynamic so Vercel doesn’t prerender this route as GET-only
 export const dynamic = "force-dynamic";
+// (Optional) if you want: export const preferredRegion = "auto";
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
 
+// Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function getErrMessage(e: unknown): string {
@@ -17,25 +18,12 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
-// Optional: lets you hit the route in a browser to confirm it exists
-export async function GET() {
-  return NextResponse.json({ ok: true, method: "GET" }, { status: 200 });
-}
-
-// Optional: preflight safety (harmless for same-origin)
+// ✅ (Optional) handle OPTIONS in case a preflight happens in some setups
 export async function OPTIONS() {
-  return new NextResponse(null, {
-    status: 204,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST,OPTIONS,GET",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Cache-Control": "no-store",
-    },
-  });
+  return NextResponse.json({ ok: true }, { status: 200 });
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const maybeFile = form.get("file");
@@ -86,13 +74,7 @@ export async function POST(request: NextRequest) {
       .replace(/\u0000/g, "")
       .trim();
 
-    return new NextResponse(JSON.stringify({ text }), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store",
-      },
-    });
+    return NextResponse.json({ text });
   } catch (err: unknown) {
     return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
