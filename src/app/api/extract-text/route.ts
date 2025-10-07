@@ -1,15 +1,16 @@
+// src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
-// Ensure Node.js runtime so we can use native modules and external libs
+// Ensure a Node serverless function (not Edge) and prevent static optimization
 export const runtime = "nodejs";
-// ✅ Force dynamic so Vercel doesn’t prerender this route as GET-only
 export const dynamic = "force-dynamic";
-// (Optional) if you want: export const preferredRegion = "auto";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
+// export const preferredRegion = "auto"; // optional
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
 
-// Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function getErrMessage(e: unknown): string {
@@ -18,9 +19,20 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
-// ✅ (Optional) handle OPTIONS in case a preflight happens in some setups
+// Helpful for preflight or accidental GET checks on the route
 export async function OPTIONS() {
-  return NextResponse.json({ ok: true }, { status: 200 });
+  return NextResponse.json(
+    { ok: true },
+    { status: 200, headers: { Allow: "POST,OPTIONS,GET" } }
+  );
+}
+
+// Harmless GET so the route isn’t pruned during optimization
+export async function GET() {
+  return NextResponse.json(
+    { ok: true, route: "/api/extract-text" },
+    { status: 200, headers: { Allow: "POST,OPTIONS,GET" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -74,7 +86,7 @@ export async function POST(request: Request) {
       .replace(/\u0000/g, "")
       .trim();
 
-    return NextResponse.json({ text });
+    return NextResponse.json({ text }, { status: 200 });
   } catch (err: unknown) {
     return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
