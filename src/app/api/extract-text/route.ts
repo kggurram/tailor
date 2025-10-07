@@ -1,16 +1,12 @@
 // src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
-// Ensure Node.js runtime and prevent static optimization on Vercel
+// Force Node serverless runtime and prevent static optimization/caching
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
-import { pdf } from "pdf-parse";
-import * as mammoth from "mammoth";
-
-// Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function getErrMessage(e: unknown): string {
@@ -19,7 +15,7 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
-// Optional: respond to preflight/accidental GETs so the route is clearly “there”
+// Having GET/OPTIONS helps Vercel’s router “see” the route and allowed methods.
 export async function OPTIONS() {
   return NextResponse.json(
     { ok: true },
@@ -36,6 +32,12 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    // 🔑 Lazy-import Node-only libs inside the handler to avoid any edge/static bundling confusion.
+    const [{ pdf }, mammoth] = await Promise.all([
+      import("pdf-parse"),
+      import("mammoth"),
+    ]);
+
     const form = await request.formData();
     const maybeFile = form.get("file");
 
@@ -44,7 +46,6 @@ export async function POST(request: Request) {
     }
     const file = maybeFile;
 
-    // Basic size check
     if (typeof file.size === "number" && file.size > MAX_BYTES) {
       return NextResponse.json(
         { error: "File too large. Max 10MB." },
@@ -81,13 +82,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Normalize whitespace a bit
     text = text
       .replace(/\r\n/g, "\n")
       .replace(/\u0000/g, "")
       .trim();
 
-    return NextResponse.json({ text });
+    return NextResponse.json({ text }, { status: 200 });
   } catch (err: unknown) {
     return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
