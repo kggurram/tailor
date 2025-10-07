@@ -1,31 +1,28 @@
 // src/app/api/extract-text/route.ts
 import { NextResponse, NextRequest } from "next/server";
 
-// Ensure Node.js runtime (needed for pdf-parse/mammoth)
+// Node runtime for pdf-parse / mammoth
 export const runtime = "nodejs";
-// Force dynamic so Vercel doesn't optimize to GET-only
+// Ensure this route is not statically optimized
 export const dynamic = "force-dynamic";
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
 
-// Max file size guard (approx). Adjust if needed.
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function getErrMessage(e: unknown): string {
-  return e instanceof Error
-    ? e.message
-    : typeof e === "string"
-    ? e
-    : "Extraction failed.";
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  return "Extraction failed.";
 }
 
-// Optional GET so the route is clearly a server function when visited directly
+// Optional: lets you hit the route in a browser to confirm it exists
 export async function GET() {
   return NextResponse.json({ ok: true, method: "GET" }, { status: 200 });
 }
 
-// Handle OPTIONS in case a preflight occurs (harmless even same-origin)
+// Optional: preflight safety (harmless for same-origin)
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 204,
