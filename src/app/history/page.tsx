@@ -80,7 +80,7 @@ export default function HistoryPage() {
   if (loading) {
     return (
       <main className="grid gap-4">
-        <h2 className="text-xl font-semibold">History</h2>
+        <h2 className="text-4xl font-semibold mt-10">History</h2>
         <div className="h-6 w-40 animate-pulse rounded bg-gray-700/40" />
         <div className="h-28 w-full animate-pulse rounded bg-gray-700/30" />
       </main>
@@ -90,7 +90,7 @@ export default function HistoryPage() {
   if (error) {
     return (
       <main className="grid gap-3">
-        <h2 className="text-xl font-semibold">History</h2>
+        <h2 className="text-4xl font-semibold mt-10">History</h2>
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
           {error}
         </div>
@@ -100,20 +100,24 @@ export default function HistoryPage() {
 
   return (
     <main className="grid gap-4">
-      <h2 className="text-xl font-semibold">History</h2>
+      <h2 className="text-4xl font-semibold mt-10">History</h2>
       {!items || items.length === 0 ? (
-        <div className="text-sm text-gray-300">No runs yet.</div>
+        <div className="text-lg text-gray-300">No runs yet.</div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
+          <table className="w-full border-collapse text-md">
             <thead>
               <tr className="text-left text-gray-300">
                 <th className="border-b border-gray-700 p-2">When (UTC)</th>
-                <th className="border-b border-gray-700 p-2">ATS</th>
-                <th className="border-b border-gray-700 p-2">Resume Len</th>
-                <th className="border-b border-gray-700 p-2">JD Len</th>
-                <th className="border-b border-gray-700 p-2">Missing</th>
-                <th className="border-b border-gray-700 p-2">Bullets</th>
+                <th className="border-b border-gray-700 p-2">ATS Score</th>
+                <th className="border-b border-gray-700 p-2">Resume Length</th>
+                <th className="border-b border-gray-700 p-2">JD Length</th>
+                <th className="border-b border-gray-700 p-2">
+                  Missing Keywords
+                </th>
+                <th className="border-b border-gray-700 p-2">
+                  Improved Bullets
+                </th>
               </tr>
             </thead>
             <tbody>

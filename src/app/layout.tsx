@@ -28,12 +28,7 @@ export default function RootLayout({
               </Link>
 
               <div className="flex gap-2">
-                <Link
-                  href="/history"
-                  className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"
-                >
-                  History
-                </Link>
+                {/* History moved into AuthStatus (shown only when signed in) */}
                 <Link
                   href="/pricing"
                   className="rounded-lg border border-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-700/40"

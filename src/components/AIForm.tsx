@@ -28,13 +28,66 @@ function copy(text: string) {
   void navigator.clipboard.writeText(text);
 }
 
+/** Hook: scroll-down hint for overflow areas */
+function useOverflowHint<E extends HTMLElement>() {
+  const ref = useRef<E | null>(null);
+  const [show, setShow] = useState(false);
+
+  const compute = useCallback(() => {
+    const el = ref.current;
+    if (!el) {
+      setShow(false);
+      return;
+    }
+    const hasOverflow = el.scrollHeight > el.clientHeight + 2;
+    const atBottom =
+      Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight - 1;
+    setShow(hasOverflow && !atBottom);
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    compute();
+    const raf = requestAnimationFrame(compute);
+    const t = window.setTimeout(compute, 0);
+
+    const ro = new ResizeObserver(() => compute());
+    ro.observe(el);
+
+    const mo = new MutationObserver(() => compute());
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [compute]);
+
+  const onScroll = () => compute();
+
+  return { ref, show, onScroll, recompute: compute };
+}
+
+function OverflowDownHint({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-black/25 rounded-b-lg to-transparent flex items-end justify-center" />
+  );
+}
+
 export default function AIForm() {
   const [resumeText, setResumeText] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<TailorResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Restore draft
   useEffect(() => {
@@ -145,6 +198,45 @@ export default function AIForm() {
     [resumeText, jobDescription]
   );
 
+  // Handle resume upload
+  const onFilePick = useCallback(async (file: File) => {
+    setError(null);
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+
+      const res = await fetch("/api/extract-text", {
+        method: "POST",
+        body: form,
+      });
+
+      if (!res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        const msg =
+          (payload && typeof payload.error === "string" && payload.error) ||
+          `Failed to extract text from file (${res.status})`;
+        throw new Error(msg);
+      }
+
+      const data = (await res.json()) as { text: string };
+      const text = (data?.text ?? "").trim();
+      if (!text) {
+        throw new Error("No readable text was found in the uploaded file.");
+      }
+
+      setResumeText(text);
+      setResult(null);
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      requestAnimationFrame(() => errorRef.current?.focus());
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }, []);
+
   // Keyboard submit: Ctrl/Cmd + Enter
   useEffect(() => {
     function handler(ev: KeyboardEvent) {
@@ -156,43 +248,106 @@ export default function AIForm() {
     return () => window.removeEventListener("keydown", handler);
   }, [canSubmit, onSubmit]);
 
+  // Overflow-hint hooks for each scrollable section
+  const kwListHint = useOverflowHint<HTMLUListElement>();
+  const bulletsListHint = useOverflowHint<HTMLUListElement>();
+  const coverLetterHint = useOverflowHint<HTMLTextAreaElement>();
+
+  // Recompute hints after result renders
+  useEffect(() => {
+    if (!result) return;
+    kwListHint.recompute();
+    bulletsListHint.recompute();
+    coverLetterHint.recompute();
+    const id1 = setTimeout(() => {
+      kwListHint.recompute();
+      bulletsListHint.recompute();
+      coverLetterHint.recompute();
+    }, 50);
+    const id2 = setTimeout(() => {
+      kwListHint.recompute();
+      bulletsListHint.recompute();
+      coverLetterHint.recompute();
+    }, 200);
+    return () => {
+      clearTimeout(id1);
+      clearTimeout(id2);
+    };
+  }, [result]);
+
   return (
     <div className="grid gap-4 lg:grid-cols-2 items-start mb-20 scrollbar-hidden">
+      {/* Hidden file input OUTSIDE any label so only the button triggers it */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFilePick(f);
+        }}
+      />
+
       {/* Left column: form */}
       <form onSubmit={onSubmit} className="grid gap-4 ">
-        <label className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
-          <span className="text-lg font-semibold text-gray-100">
+        {/* Resume block: replace outer <label> with <div>.
+            Use a dedicated <label htmlFor="resume-text"> ONLY for the textarea title. */}
+        <div className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
+          <label
+            htmlFor="resume-text"
+            className="text-lg font-semibold text-gray-100"
+          >
             Resume (Plain Text)
-          </span>
+          </label>
+
+          {/* Upload button (only this opens file picker) */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-lg border border-gray-700 px-3 my-2 py-1.5 text-md text-gray-200 hover:bg-gray-700/40"
+              disabled={uploading}
+            >
+              {uploading ? "Uploading…" : "Upload resume (pdf/docx/txt)"}
+            </button>
+          </div>
+
           <textarea
+            id="resume-text"
             value={resumeText}
             onChange={(e) => setResumeText(e.target.value)}
             placeholder={exampleResume}
-            className="min-h-[200px] w-full scrollbar-hidden resize-y rounded-xl bg-black/30 p-4 text-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="min-h-[280px] w-full scrollbar-hidden resize-y rounded-xl bg-black/30 p-4 text-md focus:outline-none focus:ring-1 focus:ring-blue-500"
             required
             aria-describedby="resume-counter"
           />
           <span id="resume-counter" className={`text-sm ${resumeCounterClass}`}>
             {resumeCount} chars
           </span>
-        </label>
+        </div>
 
-        <label className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
-          <span className="text-lg text-gray-100 mb-2 font-semibold">
+        {/* JD block: same pattern, label only ties to textarea */}
+        <div className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
+          <label
+            htmlFor="jd-textarea"
+            className="text-lg text-gray-100 mb-2 font-semibold"
+          >
             Job Description
-          </span>
+          </label>
           <textarea
+            id="jd-textarea"
             value={jobDescription}
             onChange={(e) => setJobDescription(e.target.value)}
             placeholder={exampleJD}
-            className="min-h-[200px] w-full scrollbar-hidden resize-y rounded-xl bg-black/30 p-4 text-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="min-h-[280px] w-full scrollbar-hidden resize-y rounded-xl bg-black/30 p-4 text-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             required
             aria-describedby="jd-counter"
           />
           <span id="jd-counter" className={`text-sm ${jdCounterClass}`}>
             {jdCount} chars
           </span>
-        </label>
+        </div>
 
         <div className="flex items-center gap-2">
           <button
@@ -203,7 +358,6 @@ export default function AIForm() {
             {loading ? (
               <>
                 <Spinner label="Tailoring..." />
-                {/* <span>Tailoring…</span> */}
               </>
             ) : (
               <span>Tailor Resume & Draft Cover Letter</span>
@@ -212,8 +366,15 @@ export default function AIForm() {
           <button
             type="button"
             onClick={() => {
+              setResumeText("");
+              setJobDescription("");
               setResult(null);
               setError(null);
+              try {
+                localStorage.removeItem(LS_KEY);
+              } catch {
+                // ignore
+              }
             }}
             className="rounded-lg border border-gray-700 px-3 py-1.5 text-md text-gray-200 hover:bg-gray-700/40"
           >
@@ -235,7 +396,6 @@ export default function AIForm() {
       </form>
 
       {/* Right column: results */}
-      {/* Make this column independently scrollable on wide screens so the page never “locks”. */}
       <div className="grid gap-4 scrollbar-hidden">
         {loading && (
           <Section title="Generating…">
@@ -249,29 +409,43 @@ export default function AIForm() {
         )}
 
         {result && !loading && (
-          // <>
           <div className="space-y-4">
             {/* ATS */}
             <Section title={`ATS Match Score: ${result.atsScore}%`}>
-              <div className="text-md text-gray-300">
-                Missing Keywords:
-                <ul className="mt-2 list-inside scrollbar-hidden list-disc text-gray-200 overflow-y-auto pr-2">
+              <div className="text-md text-gray-300">Missing Keywords:</div>
+              <div className="relative">
+                <ul
+                  ref={kwListHint.ref}
+                  onScroll={kwListHint.onScroll}
+                  className="mt-2 list-inside scrollbar-hidden list-disc text-gray-200 max-h-96 overflow-y-auto pr-2 rounded-xl"
+                >
                   {result.missingKeywords.map((k, i) => (
                     <li key={i}>{k}</li>
                   ))}
                 </ul>
+                <OverflowDownHint show={kwListHint.show} />
               </div>
             </Section>
 
             {/* Bullets */}
             <Section title="Improved Bullet Suggestions">
-              <ul className="grid gap-3 text-md scrollbar-hidden text-gray-200 max-h-96 overflow-y-auto pr-2">
-                {result.improvedBullets.map((b, i) => (
-                  <li key={i} className="rounded-lg border border-gray-700 p-3">
-                    {b}
-                  </li>
-                ))}
-              </ul>
+              <div className="relative">
+                <ul
+                  ref={bulletsListHint.ref}
+                  onScroll={bulletsListHint.onScroll}
+                  className="grid gap-3 text-md scrollbar-hidden text-gray-200 max-h-96 overflow-y-auto pr-2"
+                >
+                  {result.improvedBullets.map((b, i) => (
+                    <li
+                      key={i}
+                      className="rounded-lg border border-gray-700 p-3"
+                    >
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+                <OverflowDownHint show={bulletsListHint.show} />
+              </div>
               <div className="pt-2">
                 <button
                   onClick={() => copy(result.improvedBullets.join("\n"))}
@@ -284,11 +458,17 @@ export default function AIForm() {
 
             {/* Cover letter */}
             <Section title="Cover Letter Draft">
-              <textarea
-                readOnly
-                value={result.coverLetterDraft}
-                className="min-h-[220px] scrollbar-hidden max-h-[420px] w-full resize-y rounded-xl bg-black/30 p-3 text-md"
-              />
+              <div className="relative">
+                <textarea
+                  readOnly
+                  ref={coverLetterHint.ref}
+                  onScroll={coverLetterHint.onScroll}
+                  value={result.coverLetterDraft}
+                  className="min-h-[280px] scrollbar-hidden max-h-[420px] w-full resize-y rounded-xl bg-black/30 p-3 text-md"
+                />
+                {/* If you want the hint here too, uncomment next line */}
+                {/* <OverflowDownHint show={coverLetterHint.show} /> */}
+              </div>
               <div className="">
                 <button
                   onClick={() => copy(result.coverLetterDraft)}
@@ -299,8 +479,6 @@ export default function AIForm() {
               </div>
             </Section>
           </div>
-
-          // </>
         )}
       </div>
     </div>

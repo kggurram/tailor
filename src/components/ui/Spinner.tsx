@@ -8,7 +8,7 @@ export default function Spinner({ label }: { label?: string }) {
       aria-live="polite"
     >
       <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-400 border-t-transparent" />
-      {label ? <span className="text-xs text-gray-300">{label}</span> : null}
+      {label ? <span className="text-md text-gray-300">{label}</span> : null}
     </div>
   );
 }

@@ -26,19 +26,20 @@ export async function POST(req: NextRequest) {
     const doc = await adminDb.collection("users").doc(user.uid).get();
     const stripeCustomerId = doc.get("stripeCustomerId");
 
-    // ❗ No `customer_creation` in subscription mode.
-    // If we have an existing customer, pass it; otherwise pass customer_email and Stripe will create one.
+    // Subscription checkout session
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
       allow_promotion_codes: true,
       client_reference_id: user.uid,
-      customer_email: user.email ?? undefined, // harmless even if we also pass `customer` (Stripe will ignore)
+      customer_email: user.email ?? undefined,
       ...(typeof stripeCustomerId === "string" && stripeCustomerId.length > 0
         ? { customer: stripeCustomerId }
         : {}),
       metadata: { uid: user.uid },
-      success_url: `${baseUrl()}/pricing?checkout=success`,
+      // Redirect to the form (home) after successful upgrade
+      success_url: `${baseUrl()}/?checkout=success`,
+      // Keep cancel redirect on pricing
       cancel_url: `${baseUrl()}/pricing?checkout=cancel`,
     });
 
