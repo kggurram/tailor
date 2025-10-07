@@ -1,8 +1,11 @@
 // src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
-// Ensure Node.js runtime so we can use native modules and external libs
+// Ensure Node.js runtime and prevent static optimization on Vercel
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
@@ -14,6 +17,21 @@ function getErrMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === "string") return e;
   return "Extraction failed.";
+}
+
+// Optional: respond to preflight/accidental GETs so the route is clearly “there”
+export async function OPTIONS() {
+  return NextResponse.json(
+    { ok: true },
+    { status: 200, headers: { Allow: "POST,OPTIONS,GET" } }
+  );
+}
+
+export async function GET() {
+  return NextResponse.json(
+    { ok: true, route: "/api/extract-text" },
+    { status: 200, headers: { Allow: "POST,OPTIONS,GET" } }
+  );
 }
 
 export async function POST(request: Request) {
