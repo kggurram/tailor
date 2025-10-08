@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     cutoff.setUTCDate(cutoff.getUTCDate() - 90);
     const cutoffKey = dateKeyFor(cutoff);
 
-    // Query by string dateKey (lexicographic works for YYYY-MM-DD)
+    // Query by string dateKey
     const q = await adminDb
       .collection("usage_daily")
       .where("date", "<", cutoffKey)

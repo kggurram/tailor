@@ -28,7 +28,6 @@ function copy(text: string) {
   void navigator.clipboard.writeText(text);
 }
 
-/** Hook: scroll-down hint for overflow areas */
 function useOverflowHint<E extends HTMLElement>() {
   const ref = useRef<E | null>(null);
   const [show, setShow] = useState(false);
@@ -198,7 +197,7 @@ export default function AIForm() {
     [resumeText, jobDescription]
   );
 
-  // Handle resume upload
+  // resume upload
   const onFilePick = useCallback(async (file: File) => {
     setError(null);
     setUploading(true);
@@ -237,7 +236,6 @@ export default function AIForm() {
     }
   }, []);
 
-  // Keyboard submit: Ctrl/Cmd + Enter
   useEffect(() => {
     function handler(ev: KeyboardEvent) {
       if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && canSubmit) {
@@ -248,12 +246,10 @@ export default function AIForm() {
     return () => window.removeEventListener("keydown", handler);
   }, [canSubmit, onSubmit]);
 
-  // Overflow-hint hooks for each scrollable section
   const kwListHint = useOverflowHint<HTMLUListElement>();
   const bulletsListHint = useOverflowHint<HTMLUListElement>();
   const coverLetterHint = useOverflowHint<HTMLTextAreaElement>();
 
-  // Recompute hints after result renders
   useEffect(() => {
     if (!result) return;
     kwListHint.recompute();
@@ -273,12 +269,10 @@ export default function AIForm() {
       clearTimeout(id1);
       clearTimeout(id2);
     };
-    // Include hint objects to satisfy react-hooks/exhaustive-deps (they are stable)
   }, [result, kwListHint, bulletsListHint, coverLetterHint]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 items-start mb-20 scrollbar-hidden">
-      {/* Hidden file input OUTSIDE any label so only the button triggers it */}
       <input
         ref={fileInputRef}
         type="file"
@@ -290,9 +284,9 @@ export default function AIForm() {
         }}
       />
 
-      {/* Left column: form */}
+      {/* form */}
       <form onSubmit={onSubmit} className="grid gap-4 ">
-        {/* Resume block */}
+        {/* Resume */}
         <div className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
           <label
             htmlFor="resume-text"
@@ -301,7 +295,7 @@ export default function AIForm() {
             Resume (Plain Text)
           </label>
 
-          {/* Upload button (only this opens file picker) */}
+          {/* Upload*/}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -327,7 +321,7 @@ export default function AIForm() {
           </span>
         </div>
 
-        {/* JD block */}
+        {/* JD */}
         <div className="grid gap-2 border border-gray-700 rounded-2xl bg-white/5 p-4">
           <label
             htmlFor="jd-textarea"
@@ -372,9 +366,7 @@ export default function AIForm() {
               setError(null);
               try {
                 localStorage.removeItem(LS_KEY);
-              } catch {
-                // ignore
-              }
+              } catch {}
             }}
             className="rounded-lg border border-gray-700 px-3 py-1.5 text-md text-gray-200 hover:bg-gray-700/40"
           >
@@ -395,7 +387,7 @@ export default function AIForm() {
         )}
       </form>
 
-      {/* Right column: results */}
+      {/* results */}
       <div className="grid gap-4 scrollbar-hidden">
         {loading && (
           <Section title="Generating…">
@@ -466,7 +458,6 @@ export default function AIForm() {
                   value={result.coverLetterDraft}
                   className="min-h-[280px] scrollbar-hidden max-h-[420px] w-full resize-y rounded-xl bg-black/30 p-3 text-md"
                 />
-                {/* <OverflowDownHint show={coverLetterHint.show} /> */}
               </div>
               <div className="">
                 <button

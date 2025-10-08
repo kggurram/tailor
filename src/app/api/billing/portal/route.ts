@@ -1,4 +1,3 @@
-// src/app/api/billing/portal/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { stripe } from "@/lib/stripe";
@@ -41,7 +40,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// optional: so visiting in browser isn’t a 405
+// visiting in browser isn’t 405
 export async function GET() {
   return NextResponse.json({ ok: true, route: "/api/billing/portal" });
 }

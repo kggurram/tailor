@@ -51,7 +51,7 @@ export default function SignUpPage() {
 
     setSubmitting(true);
     try {
-      // Set a short-lived flag to suppress header flicker during signup->signout
+      // flicker during signup to signout
       try {
         localStorage.setItem("tailorai:signup-pending", "1");
       } catch {}
@@ -60,7 +60,7 @@ export default function SignUpPage() {
 
       await sendEmailVerification(cred.user, actionCodeSettingsFor());
 
-      // Force sign-out so user must verify then sign in
+      // must verify then sign in
       await auth.signOut();
 
       setInfo(
@@ -72,7 +72,7 @@ export default function SignUpPage() {
       setConfirm("");
     } catch (err: unknown) {
       setError(getErrMessage(err));
-      // Clear the flag on error so normal header behavior resumes
+      // Clear the flag on error for normal header behavior
       try {
         localStorage.removeItem("tailorai:signup-pending");
       } catch {}

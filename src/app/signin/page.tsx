@@ -21,7 +21,7 @@ export default function SignInPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Clear the signup-pending flag when visiting Sign In
+  // clear signup-pending flag when visiting sign in
   useEffect(() => {
     try {
       localStorage.removeItem("tailorai:signup-pending");

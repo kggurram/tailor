@@ -9,9 +9,9 @@ type Me = {
   hasCustomer: boolean;
   subscriptionStatus: string | null;
   cancelAtPeriodEnd: boolean;
-  scheduledCancel: boolean; // derived server-side (true if a future cancel is scheduled)
-  currentPeriodEnd: string | null; // ISO
-  cancelAt: string | null; // ISO
+  scheduledCancel: boolean;
+  currentPeriodEnd: string | null;
+  cancelAt: string | null;
 };
 
 type State =
@@ -54,7 +54,6 @@ export default function BillingButtons() {
           cancelAt: data.cancelAt ?? null,
         });
       } catch {
-        // Safe default if API fails
         setState({
           status: "loaded",
           isPro: false,
@@ -117,7 +116,6 @@ export default function BillingButtons() {
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}` },
       });
-      // Parse robustly (some errors may not be JSON)
       let json: { url?: string; error?: string } | null = null;
       let text = "";
       try {

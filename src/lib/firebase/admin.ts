@@ -9,7 +9,6 @@ if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
   );
 }
 
-// Accept raw JSON string from env
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 
 const adminApp: App = getApps().length

@@ -5,7 +5,6 @@ import Stripe from "stripe";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Read a field tolerating both snake_case and camelCase on Stripe types (no `any`). */
 function readField<T = unknown>(
   obj: unknown,
   snake: string,
@@ -18,7 +17,7 @@ function readField<T = unknown>(
 
 function toIsoFromSeconds(val: unknown): string | null {
   if (typeof val === "number") {
-    const ms = val > 10_000_000_000 ? val : val * 1000; // accept sec or ms
+    const ms = val > 10_000_000_000 ? val : val * 1000;
     return new Date(ms).toISOString();
   }
   if (typeof val === "string") {
@@ -28,7 +27,7 @@ function toIsoFromSeconds(val: unknown): string | null {
   return null;
 }
 
-/** Always return a full subscription object from Stripe. */
+// subscription object from Stripe
 async function ensureSubscription(obj: unknown): Promise<Stripe.Subscription> {
   const maybeId = readField<string>(obj, "id", "id");
   const maybeObject = readField<string>(obj, "object", "object");
@@ -44,14 +43,12 @@ async function ensureSubscription(obj: unknown): Promise<Stripe.Subscription> {
   return await stripe.subscriptions.retrieve(maybeId);
 }
 
-/** Compute access & scheduling flags, handling flexible billing fallbacks. */
 function computeAccess(sub: Stripe.Subscription) {
-  const status = sub.status; // 'active' | 'trialing' | 'past_due' | 'canceled' | ...
+  const status = sub.status;
   const cancelAtPeriodEnd = Boolean(
     readField<boolean>(sub, "cancel_at_period_end", "cancelAtPeriodEnd")
   );
 
-  // Preferred: subscription.current_period_end; Fallbacks: first item period end; then cancel_at
   const subPeriodEndRaw = readField<number | string>(
     sub,
     "current_period_end",
@@ -92,7 +89,7 @@ function computeAccess(sub: Stripe.Subscription) {
   const baseAccess = status === "active" || status === "trialing";
   const hasAccess = baseAccess || accessUntilMs > nowMs;
 
-  // Treat “scheduled cancel” as true if either (a) cancel_at_period_end with a period end, or (b) cancel_at is in the future
+  // “scheduled cancel” == true if 1. cancel_at_period_end with a period end or 2. cancel_at is in the future
   const scheduledCancel =
     (cancelAtPeriodEnd && Boolean(currentPeriodEndIso)) ||
     (Boolean(cancelAtIso) && Date.parse(cancelAtIso as string) > nowMs);
@@ -166,7 +163,7 @@ export async function POST(req: NextRequest) {
           null;
         if (customerId && uid) {
           await setFieldsByUid(uid, {
-            isPro: true, // refined by next subscription.updated
+            isPro: true,
             stripeCustomerId: customerId,
             stripeUpdatedAt: new Date().toISOString(),
             subscriptionStatus: "active",

@@ -9,7 +9,7 @@ type UsageData = {
   dateKey: string;
   used: number;
   isPro: boolean;
-  limit: number | null; // null = unlimited
+  limit: number | null;
 };
 
 type ViewState =
@@ -85,7 +85,6 @@ export default function UsageMeter() {
     return <div className="text-xs text-red-300">{state.message}</div>;
   }
 
-  // ok
   const { isPro, used, limit, dateKey } = state.data;
 
   if (isPro) {

@@ -9,7 +9,6 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // optional: send to your logger
     // console.error(error);
   }, [error]);
 

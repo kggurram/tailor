@@ -13,10 +13,6 @@ function bearerTokenFromAuthHeader(h?: string | null): string | null {
   return token;
 }
 
-/**
- * Server-side auth guard. Verifies a Firebase ID token and
- * now REQUIRES email_verified === true to return a user.
- */
 export async function requireUser(req?: Request): Promise<AuthedUser | null> {
   try {
     const authHeader =
@@ -27,7 +23,7 @@ export async function requireUser(req?: Request): Promise<AuthedUser | null> {
 
     const decoded = await adminAuth.verifyIdToken(token, true);
 
-    // Enforce email verification across the backend
+    // email verification across the backend
     if (decoded.email && decoded.email_verified !== true) {
       return null;
     }

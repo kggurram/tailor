@@ -5,12 +5,6 @@ import Link from "next/link";
 import { auth } from "../../lib/firebase/client";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 
-/**
- * AuthStatus
- * - Shows History button only when signed in.
- * - Uses requested button styles: text-gray-200 border-gray-700 hover:bg-gray-700/40
- * - Retains initial ready gating and optional signup-pending suppression.
- */
 export default function AuthStatus() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -50,12 +44,11 @@ export default function AuthStatus() {
     return () => unsub();
   }, []);
 
-  // Skeleton to avoid layout shift before first auth resolution
   if (!ready) {
     return <div className="h-5 w-40" aria-hidden="true" />;
   }
 
-  // Signed-out (or signup pending) — no History button
+  // Signed-out
   if (signupPending || !user?.email) {
     return (
       <div className="flex items-center gap-3 text-sm">
@@ -75,7 +68,7 @@ export default function AuthStatus() {
     );
   }
 
-  // Signed-in — show History + email + Sign out
+  // Signed-in
   return (
     <div className="flex items-center gap-3 text-sm">
       <span

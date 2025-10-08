@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-const FREE_DAILY_LIMIT = 3; // keep in sync with tailor route
+const FREE_DAILY_LIMIT = 3;
 
 function utcDateKey(d = new Date()) {
   const y = d.getUTCFullYear();
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     const userDoc = await adminDb.collection("users").doc(user.uid).get();
     const isPro = !!userDoc.get("isPro");
 
-    // Read today's usage counter (may not exist yet → used = 0)
+    // Read today's usage counter
     const dateKey = utcDateKey();
     const usageDoc = await adminDb
       .collection("usage_daily")

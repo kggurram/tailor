@@ -1,12 +1,9 @@
-// src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
-// Ensure a Node serverless function (not Edge) and prevent static optimization
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
-// export const preferredRegion = "auto"; // optional
 
 import { pdf } from "pdf-parse";
 import * as mammoth from "mammoth";
@@ -19,7 +16,6 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
-// Helpful for preflight or accidental GET checks on the route
 export async function OPTIONS() {
   return NextResponse.json(
     { ok: true },
@@ -27,7 +23,6 @@ export async function OPTIONS() {
   );
 }
 
-// Harmless GET so the route isn’t pruned during optimization
 export async function GET() {
   return NextResponse.json(
     { ok: true, route: "/api/extract-text" },

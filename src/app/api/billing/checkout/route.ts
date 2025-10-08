@@ -1,4 +1,3 @@
-// src/app/api/billing/checkout/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { stripe } from "@/lib/stripe";
@@ -37,7 +36,7 @@ export async function POST(req: NextRequest) {
         ? { customer: stripeCustomerId }
         : {}),
       metadata: { uid: user.uid },
-      // Redirect to the form (home) after successful upgrade
+      // Redirect to the form after upgrade
       success_url: `${baseUrl()}/?checkout=success`,
       // Keep cancel redirect on pricing
       cancel_url: `${baseUrl()}/pricing?checkout=cancel`,

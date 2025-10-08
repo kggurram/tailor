@@ -36,7 +36,6 @@ export default function PricingPage() {
       </section>
 
       <section className="grid gap-6 md:grid-cols-2">
-        {/* Free */}
         <div className="rounded-2xl border border-gray-800 bg-black/30 p-6">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-xl font-semibold">Free</h2>
@@ -81,7 +80,6 @@ export default function PricingPage() {
           </div>
         </div>
 
-        {/* Pro */}
         <div className="relative rounded-2xl border border-emerald-800/70 bg-emerald-900/10 p-6 ring-1 ring-inset ring-emerald-500/20">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-xl font-semibold text-emerald-300">Pro</h2>
@@ -120,7 +118,6 @@ export default function PricingPage() {
             </li>
           </ul>
           <div className="mt-6">
-            {/* Reuse your auth-aware checkout/portal logic */}
             <BillingButtons />
           </div>
           <p className="mt-3 text-xs text-gray-400">
@@ -129,7 +126,6 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* FAQ */}
       <section className="mt-12">
         <h3 className="mb-4 text-2xl font-semibold">FAQ</h3>
         <div className="grid gap-3 text-lg">

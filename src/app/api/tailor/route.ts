@@ -16,8 +16,6 @@ const FREE_MODEL = process.env.OPENAI_FREE_MODEL || "gpt-4o-mini";
 const PRO_MODEL = process.env.OPENAI_PRO_MODEL || "chatgpt-4o-latest";
 const FREE_SLOWDOWN_MS = Number(process.env.FREE_SLOWDOWN_MS || 0);
 
-// ----------------------------- helpers -------------------------------------
-
 function todayUTCKey(): string {
   const d = new Date();
   const y = d.getUTCFullYear();
@@ -254,7 +252,7 @@ function computeATSFromKeywords(resumeText: string, jdKeywords: string[]) {
   };
 }
 
-// Robust JSON extraction (typed)
+// JSON extraction
 function extractJSON(raw: string): unknown | null {
   if (!raw) return null;
   try {
@@ -274,7 +272,6 @@ function extractJSON(raw: string): unknown | null {
   }
 }
 
-// Strict schema (industry REQUIRED)
 const llmSchema = z.object({
   industry: z.string().min(2).max(100),
   keywords: z.array(z.string()).min(5).max(80),
@@ -283,7 +280,7 @@ const llmSchema = z.object({
   bullets: z.array(z.string()).min(3).max(50),
 });
 
-// Does model support response_format: json_schema?
+// does model support response_format: json_schema
 function modelSupportsJsonSchema(model: string): boolean {
   return /(gpt-4o-mini|^o4\b|^o3\b|gpt-4\.1)/i.test(model);
 }
@@ -293,8 +290,6 @@ function getErrMessage(e: unknown): string {
   if (typeof e === "string") return e;
   return "Internal Server Error";
 }
-
-// ------------------------------- route --------------------------------------
 
 export async function POST(req: Request) {
   try {
@@ -336,7 +331,6 @@ export async function POST(req: Request) {
     const model = isPro ? PRO_MODEL : FREE_MODEL;
     const useJsonSchema = modelSupportsJsonSchema(model);
 
-    // ENFORCE: keywords -> improved bullets -> cover letter (single call)
     const system = [
       "You are a meticulous career assistant.",
       "Your workflow must follow this chain using the single response:",

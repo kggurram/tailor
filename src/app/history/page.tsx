@@ -58,10 +58,8 @@ export default function HistoryPage() {
           parsed = data.items
             .filter((x: unknown): x is RunItem => {
               if (!isRecord(x)) return false;
-              // minimal checks
               return typeof x.id === "string";
             })
-            // cast after runtime checks
             .map((x) => x as RunItem);
         }
 
