@@ -205,9 +205,16 @@ export default function AIForm() {
       const form = new FormData();
       form.append("file", file);
 
+      const headers: Record<string, string> = {};
+      const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+      if (bypass) {
+        headers["x-vercel-protection-bypass"] = bypass;
+      }
+
       const res = await fetch("/api/extract-text", {
         method: "POST",
         body: form,
+        headers,
       });
 
       if (!res.ok) {
