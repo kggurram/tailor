@@ -1,10 +1,24 @@
 // src/app/api/extract-text/route.ts
 import { NextResponse } from "next/server";
 
+// Ensure a Node serverless function (not Edge) and prevent static optimization
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
+
+// --- IMPORTANT: Polyfill DOMMatrix for pdfjs on Vercel ---
+// This must be loaded *before* pdf-parse (which pulls in pdfjs-dist).
+import DOMMatrixPolyfill from "dommatrix";
+
+// Attach once; harmless if already present (e.g., local envs with canvas)
+if (typeof (globalThis as any).DOMMatrix === "undefined") {
+  (globalThis as any).DOMMatrix = DOMMatrixPolyfill;
+}
+
+// After the polyfill is in place, bring in the libraries you already use.
+import { pdf } from "pdf-parse";
+import * as mammoth from "mammoth";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -14,6 +28,7 @@ function getErrMessage(e: unknown): string {
   return "Extraction failed.";
 }
 
+// Helpful for preflight or accidental GET checks on the route
 export async function OPTIONS() {
   return NextResponse.json(
     { ok: true },
@@ -21,6 +36,7 @@ export async function OPTIONS() {
   );
 }
 
+// Harmless GET so the route isn’t pruned during optimization
 export async function GET() {
   return NextResponse.json(
     { ok: true, route: "/api/extract-text" },
@@ -53,28 +69,13 @@ export async function POST(request: Request) {
     let text = "";
 
     if (mime === "application/pdf" || name.endsWith(".pdf")) {
-      // Dynamic import: only load pdf-parse when actually handling a PDF
-      const mod = await import("pdf-parse");
-      const pdfFn =
-        // ESM re-export
-        (mod as unknown as { pdf?: (b: Buffer) => Promise<{ text: string }> })
-          .pdf ??
-        // CommonJS default export
-        (
-          mod as unknown as {
-            default?: (b: Buffer) => Promise<{ text: string }>;
-          }
-        ).default;
-      if (!pdfFn) throw new Error("Failed to load pdf-parse module.");
-      const data = await pdfFn(buffer);
+      const data = await pdf(buffer);
       text = data.text || "";
     } else if (
       mime ===
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
       name.endsWith(".docx")
     ) {
-      // Dynamic import: only load mammoth when handling DOCX
-      const mammoth = await import("mammoth");
       const { value } = await mammoth.extractRawText({ buffer });
       text = value || "";
     } else if (mime === "text/plain" || name.endsWith(".txt")) {
