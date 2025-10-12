@@ -9,8 +9,6 @@ export const fetchCache = "force-no-store";
 
 // --- DOMMatrix polyfill (needed by pdfjs via pdf-parse on Vercel) ---
 import DOMMatrixPolyfill from "dommatrix";
-
-// Attach polyfill without using `any`
 function ensureDOMMatrixPolyfill() {
   type GlobalWithDOMMatrix = typeof globalThis & {
     DOMMatrix?: typeof DOMMatrixPolyfill;
@@ -20,11 +18,6 @@ function ensureDOMMatrixPolyfill() {
     g.DOMMatrix = DOMMatrixPolyfill;
   }
 }
-ensureDOMMatrixPolyfill();
-
-// After the polyfill is in place, bring in the libraries you already use.
-import { pdf } from "pdf-parse";
-import * as mammoth from "mammoth";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -52,6 +45,15 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    // Make sure the polyfill is present in this Node env
+    ensureDOMMatrixPolyfill();
+
+    // Lazy-load libraries *after* polyfill is installed to avoid init-time crashes on Vercel
+    const [{ pdf }, mammoth] = await Promise.all([
+      import("pdf-parse"),
+      import("mammoth"),
+    ]);
+
     const form = await request.formData();
     const maybeFile = form.get("file");
 
@@ -103,6 +105,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ text }, { status: 200 });
   } catch (err: unknown) {
+    // Surface the real error to help debugging in prod (you can redact later)
     return NextResponse.json({ error: getErrMessage(err) }, { status: 500 });
   }
 }
