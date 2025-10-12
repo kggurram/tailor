@@ -336,7 +336,7 @@ export async function POST(req: Request) {
       "Your workflow must follow this chain using the single response:",
       "1) Infer the job INDUSTRY from the JD.",
       "2) Extract high-signal, industry-appropriate KEYWORDS from the JD (nouns/short noun phrases only; no generic verbs/fluff).",
-      "3) Using the user's RESUME and those KEYWORDS, WRITE IMPROVED RESUME BULLETS that are grounded in the user's actual experience; weave applicable keywords naturally; quantify impact.",
+      "3) Using the user's RESUME and those KEYWORDS, WRITE IMPROVED RESUME BULLETS without combining existing resume bullets that are grounded in the user's actual experience; weave applicable keywords naturally; quantify impact.",
       "4) Using the RESUME and the IMPROVED BULLETS, WRITE a concise professional COVER LETTER that reflects and reinforces those bullets.",
       "5) Also produce a TAILORED RESUME (plain text) integrating applicable keywords truthfully.",
       useJsonSchema
