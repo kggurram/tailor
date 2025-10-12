@@ -7,14 +7,20 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
-// --- IMPORTANT: Polyfill DOMMatrix for pdfjs on Vercel ---
-// This must be loaded *before* pdf-parse (which pulls in pdfjs-dist).
+// --- DOMMatrix polyfill (needed by pdfjs via pdf-parse on Vercel) ---
 import DOMMatrixPolyfill from "dommatrix";
 
-// Attach once; harmless if already present (e.g., local envs with canvas)
-if (typeof (globalThis as any).DOMMatrix === "undefined") {
-  (globalThis as any).DOMMatrix = DOMMatrixPolyfill;
+// Attach polyfill without using `any`
+function ensureDOMMatrixPolyfill() {
+  type GlobalWithDOMMatrix = typeof globalThis & {
+    DOMMatrix?: typeof DOMMatrixPolyfill;
+  };
+  const g = globalThis as GlobalWithDOMMatrix;
+  if (typeof g.DOMMatrix === "undefined") {
+    g.DOMMatrix = DOMMatrixPolyfill;
+  }
 }
+ensureDOMMatrixPolyfill();
 
 // After the polyfill is in place, bring in the libraries you already use.
 import { pdf } from "pdf-parse";
