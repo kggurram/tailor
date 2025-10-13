@@ -333,18 +333,52 @@ export async function POST(req: Request) {
 
     const system = [
       "You are a meticulous career assistant.",
-      "Your workflow must follow this chain using the single response:",
+      "Complete the task in ONE response by following this chain:",
       "1) Infer the job INDUSTRY from the JD.",
-      "2) Extract high-signal, industry-appropriate KEYWORDS from the JD (nouns/short noun phrases only; no generic verbs/fluff).",
-      "3) Using the user's RESUME and those KEYWORDS, WRITE IMPROVED RESUME BULLETS without combining existing resume bullets that are grounded in the user's actual experience; weave applicable keywords naturally; quantify impact.",
+      "2) Extract high-signal, industry-appropriate KEYWORDS from the JD ONLY (nouns/short noun phrases; no generic verbs/fluff).",
+      "3) Using the user's RESUME and those KEYWORDS, WRITE IMPROVED RESUME BULLETS grounded in the user's real experience; DO NOT fabricate; DO NOT merge two separate resume bullets into one; quantify impact where possible.",
       "4) Using the RESUME and the IMPROVED BULLETS, WRITE a concise professional COVER LETTER that reflects and reinforces those bullets.",
-      "5) Also produce a TAILORED RESUME (plain text) integrating applicable keywords truthfully.",
+      "5) Produce a TAILORED RESUME (plain text) integrating applicable keywords truthfully; keep ATS-friendly formatting; do not invent roles/companies/dates.",
+      // structured output directive varies by model
       useJsonSchema
-        ? "Return STRICT JSON ONLY matching the provided JSON schema."
+        ? "Return STRICT JSON ONLY that matches the provided JSON schema."
         : "Return STRICT JSON ONLY with the keys: industry, keywords, tailoredResume, coverLetter, bullets. Do NOT include any commentary or code fences.",
     ].join(" ");
 
     const userMsg = [
+      "You will receive the candidate's RESUME and the target JOB DESCRIPTION (JD).",
+      "",
+      "Return ONLY JSON (no prose). Follow the system workflow exactly.",
+      "",
+      "STRICT KEYWORD RULES:",
+      "- Output 12–40 domain/role-specific keywords (lowercase; nouns or short noun phrases, 1–4 words).",
+      "- Every keyword MUST be literally present in the JD after simple normalization:",
+      "  • lowercase both sides;",
+      "  • normalize quotes to straight quotes;",
+      "  • treat hyphen/space/slash variants as equivalent (e.g., 'ci-cd' == 'ci/cd' == 'ci cd');",
+      "  • allow common tech spellings when the literal appears in the JD (e.g., 'nextjs'/'next js' → 'next.js'; 'nodejs'/'node js' → 'node.js'; 'postgres' → 'postgresql'; 'react testing library' → 'react-testing-library').",
+      "- DO NOT include terms that are not present in the JD (no synonyms or guesses).",
+      "- EXCLUDE generic verbs/fluff (e.g., 'develop', 'collaborate', 'high-quality', 'deliverables').",
+      "- Deduplicate; keep concise lowercase terms only.",
+      "",
+      "IMPROVED BULLETS (from the resume):",
+      "- Rewrite/augment ONLY what the candidate actually did; no fabrication.",
+      "- Do NOT merge two distinct original bullets into one.",
+      "- Weave in relevant extracted JD keywords naturally (only if they truthfully apply to the candidate’s experience).",
+      "- Be specific and quantified (metrics, scope, impact) where possible.",
+      "- Aim for 6–12 bullets if the resume content allows.",
+      "",
+      "COVER LETTER:",
+      "- 250–450 words, first person, professional.",
+      "- Reflect and reinforce the improved bullets and the JD priorities; do not paste bullets verbatim.",
+      "- Use only information supported by the resume.",
+      "",
+      "TAILORED RESUME:",
+      "- Plain text. Preserve real employers/titles/tenure; do not invent content.",
+      "- Integrate applicable JD keywords naturally while staying truthful and ATS-friendly.",
+      "",
+      "OUTPUT KEYS (JSON): industry, keywords, tailoredResume, coverLetter, bullets.",
+      "",
       "RESUME:",
       "```",
       resumeText,
@@ -354,14 +388,7 @@ export async function POST(req: Request) {
       "```",
       jobDescription,
       "```",
-      "",
-      "Requirements:",
-      "- keywords: 12–40 items, lowercase, domain-specific terms (e.g., 'supply chain planning', 'patient triage', 'next.js', 'postgresql', 'fundraising strategy').",
-      "- bullets: rewrite user's resume bullets; grounded in their experience; quantify impact; weave in relevant keywords; do NOT fabricate.",
-      "- coverLetter: 250–450 words, first person, tailored; explicitly reinforce the improved bullets/themes.",
-      "- tailoredResume: plain text; incorporate applicable keywords truthfully.",
-      "JSON keys: industry, keywords, tailoredResume, coverLetter, bullets.",
-    ].join("\n");
+    ].join("\\n");
 
     const messages = [
       { role: "system" as const, content: system },
