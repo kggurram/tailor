@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 
 const FREE_DAILY_LIMIT = 3;
 const FREE_MODEL = process.env.OPENAI_FREE_MODEL || "gpt-4o-mini";
-const PRO_MODEL = process.env.OPENAI_PRO_MODEL || "chatgpt-4o-latest";
+const PRO_MODEL = process.env.OPENAI_PRO_MODEL || "gpt-4o";
 const FREE_SLOWDOWN_MS = Number(process.env.FREE_SLOWDOWN_MS || 0);
 
 function todayUTCKey(): string {
